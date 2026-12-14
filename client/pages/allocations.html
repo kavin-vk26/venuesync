@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Area Allocations - VenueSync</title>
+  <link rel="stylesheet" href="../css/style.css?v=18">
+  <style>
+    .mgr-card { border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; background:var(--surface); margin-bottom:12px; }
+    .mgr-card:hover { border-color:var(--border2); }
+    .space-tag { display:inline-flex; align-items:center; gap:6px; background:var(--accent-dim); border:1px solid var(--border2); border-radius:20px; padding:4px 12px; font-size:11px; font-weight:600; margin:3px; }
+    .space-tag button { background:none; border:none; cursor:pointer; color:var(--danger); font-size:14px; padding:0; line-height:1; font-weight:700; }
+    .space-cb-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:8px; margin-top:12px; }
+    .space-cb { display:flex; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface2); cursor:pointer; font-size:12px; font-weight:600; }
+    .space-cb.assigned { border-color:var(--accent); background:var(--accent-dim); }
+    .space-cb input[type=checkbox] { accent-color:var(--accent); width:15px; height:15px; cursor:pointer; }
+  </style>
+</head>
+<body class="command">
+<div class="app-layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main-content">
+    <div class="topbar" id="topbar"></div>
+    <div class="page-header">
+      <div>
+        <h1>Area Allocations</h1>
+        <p style="color:var(--muted)">Assign Operations Managers to arena spaces. One manager can cover multiple areas.</p>
+      </div>
+    </div>
+
+    <div id="alert" class="alert"></div>
+
+    <div class="stats-grid" id="workloadGrid" style="margin-bottom:24px">
+      <div class="loading" style="grid-column:1/-1"></div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:20px">
+
+      <!-- Left: manager list -->
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <div class="card-title" style="border:none;padding:0;margin:0">Operations Managers</div>
+        </div>
+        <div id="managersList"><div class="loading"></div></div>
+      </div>
+
+      <!-- Right: quick assign + create form -->
+      <div>
+        <div class="card" id="quickAssignCard" style="margin-bottom:16px">
+          <div class="card-title">Quick Assign Areas</div>
+          <p style="font-size:12px;color:var(--muted);margin-bottom:12px">Select a manager then tick the spaces they should cover. Changes save immediately.</p>
+          <div class="form-group">
+            <label>Manager</label>
+            <select id="quickMgrSelect">
+              <option value="">Select manager...</option>
+            </select>
+          </div>
+          <div id="spaceCheckboxes" style="display:none">
+            <div class="form-group" style="margin-bottom:6px"><label>Areas to assign</label></div>
+            <div id="spaceCheckboxGrid" class="space-cb-grid"></div>
+            <div id="checkboxStatus" class="alert" style="margin-top:8px"></div>
+          </div>
+        </div>
+
+        <div class="card" id="createMgrSection">
+          <div class="card-title">Create Ops Manager Account</div>
+          <div id="createMgrAlert" class="alert"></div>
+          <div class="form-row">
+            <div class="form-group"><label>Full Name</label><input type="text" id="newMgrName" placeholder="e.g. Sam Operations"></div>
+            <div class="form-group"><label>Email</label><input type="email" id="newMgrEmail" placeholder="sam@venue.com"></div>
+          </div>
+          <div class="form-group"><label>Password</label><input type="password" id="newMgrPassword" placeholder="Min 8 characters"></div>
+          <button class="btn btn-primary" id="createMgrBtn" type="button" style="width:100%;justify-content:center">Create Account</button>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script src="../js/app.js?v=18"></script>
+<script>
+'use strict';
+
+window.addEventListener('error', function(e) { showAlert('alert', 'Page error: ' + (e.message || 'unknown'), 'error'); });
+
+if (!Auth.requireAuth()) throw new Error('redirect');
+if (!Auth.hasRole('admin')) { window.location.href = '/pages/dashboard.html'; throw new Error('no access'); }
+
+renderSidebar();
+renderTopbar('Area Allocations', 'Assign Operations Managers to arena spaces', '');
+
+var allManagers  = [];
+var allSpaces    = [];
+var assignments  = [];
+var workloadData = [];
+
+async function load() {
+  try {
+    var results = await Promise.all([
+      apiFetch('/allocations'),
+      apiFetch('/allocations/workload'),
+      apiFetch('/users?role=operations_manager'),
+      apiFetch('/spaces'),
+    ]);
+    assignments  = results[0];
+    workloadData = results[1];
+    allManagers  = results[2];
+    allSpaces    = results[3];
+
+    renderWorkloadCards();
+    renderManagersList();
+    populateManagerSelect();
+
+    var sel = document.getElementById('quickMgrSelect').value;
+    if (sel) loadManagerSpaces();
+  } catch (err) {
+    showAlert('alert', 'Failed to load: ' + err.message);
+  }
+}
+
+function renderWorkloadCards() {
+  var total   = workloadData.length;
+  var active  = workloadData.filter(function(m) { return m.is_active; }).length;
+  var pending = workloadData.reduce(function(s, m) { return s + parseInt(m.pending_reviews || 0); }, 0);
+  var totalAssigned = assignments.filter(function(a) { return a.is_active; }).length;
+
+  document.getElementById('workloadGrid').innerHTML =
+    '<div class="stat-card blue"><div class="stat-label">Ops Managers</div><div class="stat-value">' + total + '</div><div class="stat-sub">' + active + ' active</div></div>' +
+    '<div class="stat-card orange"><div class="stat-label">Pending Reviews</div><div class="stat-value">' + pending + '</div><div class="stat-sub">across all areas</div></div>' +
+    '<div class="stat-card"><div class="stat-label">Total Areas</div><div class="stat-value">' + allSpaces.length + '</div><div class="stat-sub">venue spaces</div></div>' +
+    '<div class="stat-card green"><div class="stat-label">Active Assignments</div><div class="stat-value">' + totalAssigned + '</div><div class="stat-sub">manager-area links</div></div>';
+}
+
+function renderManagersList() {
+  var list = document.getElementById('managersList');
+  if (!allManagers.length) {
+    list.innerHTML = '<div class="empty-state"><p>No operations managers yet</p><p class="empty-sub">Create one using the form on the right</p></div>';
+    return;
+  }
+
+  var mgrSpaces = {};
+  assignments.filter(function(a) { return a.is_active; }).forEach(function(a) {
+    var mid = a.manager && a.manager.id;
+    if (!mid) return;
+    if (!mgrSpaces[mid]) mgrSpaces[mid] = [];
+    mgrSpaces[mid].push({ id: a.id, name: a.space && a.space.name, spaceId: a.space && a.space.id });
+  });
+
+  list.innerHTML = allManagers.map(function(m) {
+    var spaces  = mgrSpaces[m.id] || [];
+    var wl      = workloadData.find(function(w) { return w.id === m.id; });
+    var pending = wl ? parseInt(wl.pending_reviews || 0) : 0;
+
+    var tagsHtml = spaces.length
+      ? '<div class="space-tags">' +
+          spaces.map(function(s) {
+            return '<span class="space-tag">' + escHtml(s.name || '') +
+              '<button title="Remove" data-remove="' + s.id + '">&times;</button></span>';
+          }).join('') +
+        '</div>'
+      : '<div style="font-size:12px;color:var(--warn);margin-top:8px">No areas assigned</div>';
+
+    return '<div class="mgr-card">' +
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start">' +
+        '<div>' +
+          '<div style="font-weight:700;font-size:14px">' + escHtml(m.name) + '</div>' +
+          '<div style="font-size:11px;color:var(--muted)">' + escHtml(m.email) + '</div>' +
+          '<div style="margin-top:5px;display:flex;gap:6px">' +
+            '<span class="chip" style="font-size:10px">' + spaces.length + ' area' + (spaces.length !== 1 ? 's' : '') + '</span>' +
+            (pending > 0 ? '<span class="chip" style="background:var(--warn-dim);color:var(--warn);font-size:10px">' + pending + ' pending</span>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:6px;align-items:flex-start">' +
+          '<span class="badge badge-' + (m.is_active ? 'approved' : 'cancelled') + '">' + (m.is_active ? 'Active' : 'Inactive') + '</span>' +
+          '<button class="btn btn-ghost btn-xs" data-edit-areas="' + m.id + '">Edit Areas</button>' +
+        '</div>' +
+      '</div>' +
+      tagsHtml +
+    '</div>';
+  }).join('');
+}
+
+function populateManagerSelect() {
+  document.getElementById('quickMgrSelect').innerHTML =
+    '<option value="">Select manager...</option>' +
+    allManagers.map(function(m) {
+      return '<option value="' + m.id + '">' + escHtml(m.name) + ' (' + escHtml(m.email) + ')</option>';
+    }).join('');
+}
+
+function loadManagerSpaces() {
+  var managerId = document.getElementById('quickMgrSelect').value;
+  var cbDiv = document.getElementById('spaceCheckboxes');
+  if (!managerId) { cbDiv.style.display = 'none'; return; }
+  cbDiv.style.display = 'block';
+
+  var assignedIds = new Set(
+    assignments
+      .filter(function(a) { return a.is_active && a.manager && a.manager.id === managerId; })
+      .map(function(a) { return a.space && a.space.id; })
+  );
+
+  document.getElementById('spaceCheckboxGrid').innerHTML = allSpaces.map(function(s) {
+    var checked = assignedIds.has(s.id);
+    return '<label class="space-cb' + (checked ? ' assigned' : '') + '" id="scl_' + s.id + '">' +
+      '<input type="checkbox" id="sc_' + s.id + '" ' + (checked ? 'checked' : '') +
+        ' data-mgr="' + managerId + '" data-space="' + s.id + '">' +
+      escHtml(s.name) + '</label>';
+  }).join('');
+}
+
+async function toggleSpaceAssignment(managerId, spaceId, assign) {
+  var statusEl = document.getElementById('checkboxStatus');
+  statusEl.className = 'alert alert-info show';
+  statusEl.textContent = assign ? 'Assigning...' : 'Removing...';
+  try {
+    if (assign) {
+      await apiFetch('/allocations', { method: 'POST', body: JSON.stringify({ manager_id: managerId, space_id: spaceId }) });
+    } else {
+      var asgn = assignments.find(function(a) {
+        return a.is_active && a.manager && a.manager.id === managerId && a.space && a.space.id === spaceId;
+      });
+      if (asgn) await apiFetch('/allocations/' + asgn.id, { method: 'DELETE' });
+    }
+    statusEl.className = 'alert alert-success show';
+    statusEl.textContent = assign ? 'Area assigned' : 'Area removed';
+    await load();
+    document.getElementById('quickMgrSelect').value = managerId;
+    loadManagerSpaces();
+    setTimeout(function() { statusEl.className = 'alert'; }, 2000);
+  } catch (err) {
+    statusEl.className = 'alert alert-error show';
+    statusEl.textContent = err.message;
+    var cb = document.getElementById('sc_' + spaceId);
+    if (cb) cb.checked = !assign;
+  }
+}
+
+async function removeAssignmentById(id) {
+  if (!confirm('Remove this area assignment?')) return;
+  try { await apiFetch('/allocations/' + id, { method: 'DELETE' }); showAlert('alert', 'Assignment removed', 'success'); load(); }
+  catch (err) { showAlert('alert', err.message); }
+}
+
+// â”€â”€ Delegated events â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+document.addEventListener('change', function(e) {
+  var cb = e.target.closest('[data-mgr][data-space]');
+  if (cb && cb.type === 'checkbox') {
+    toggleSpaceAssignment(cb.dataset.mgr, cb.dataset.space, cb.checked);
+  }
+});
+
+document.addEventListener('click', function(e) {
+  // Remove space tag
+  var removeBtn = e.target.closest('[data-remove]');
+  if (removeBtn) { removeAssignmentById(removeBtn.dataset.remove); return; }
+
+  // Edit areas button
+  var editBtn = e.target.closest('[data-edit-areas]');
+  if (editBtn) {
+    document.getElementById('quickMgrSelect').value = editBtn.dataset.editAreas;
+    loadManagerSpaces();
+    document.getElementById('quickAssignCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+
+  // Create account button
+  if (e.target.id === 'createMgrBtn') submitCreateMgr();
+});
+
+document.getElementById('quickMgrSelect').addEventListener('change', loadManagerSpaces);
+
+async function submitCreateMgr() {
+  var name     = document.getElementById('newMgrName').value.trim();
+  var email    = document.getElementById('newMgrEmail').value.trim();
+  var password = document.getElementById('newMgrPassword').value;
+  if (!name || !email || !password) { showAlert('createMgrAlert', 'All fields are required'); return; }
+  if (password.length < 8) { showAlert('createMgrAlert', 'Password must be at least 8 characters'); return; }
+  document.getElementById('createMgrBtn').disabled = true;
+  document.getElementById('createMgrBtn').textContent = 'Creating...';
+  try {
+    var newMgr = await apiFetch('/users', { method: 'POST', body: JSON.stringify({ name: name, email: email, password: password, role: 'operations_manager' }) });
+    showAlert('alert', name + ' created. Use Quick Assign to allocate areas.', 'success');
+    document.getElementById('newMgrName').value = '';
+    document.getElementById('newMgrEmail').value = '';
+    document.getElementById('newMgrPassword').value = '';
+    hideAlert('createMgrAlert');
+    await load();
+    // Auto-select the new manager in quick assign
+    document.getElementById('quickMgrSelect').value = newMgr.id;
+    loadManagerSpaces();
+  } catch (err) {
+    showAlert('createMgrAlert', err.message);
+  } finally {
+    document.getElementById('createMgrBtn').disabled = false;
+    document.getElementById('createMgrBtn').textContent = 'Create Account';
+  }
+}
+
+load();
+</script>
+</body>
+</html>

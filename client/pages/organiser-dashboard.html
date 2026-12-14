@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Dashboard - VenueSync</title>
+  <link rel="stylesheet" href="../css/style.css?v=18">
+</head>
+<body class="elegant">
+<div class="app-layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main-content">
+    <div class="topbar" id="topbar"></div>
+    <div class="page-body">
+
+      <div class="page-header" style="padding:26px 0 16px">
+        <div>
+          <h1>My Events</h1>
+          <p style="color:var(--muted)">Your requests, their status and reviewer feedback</p>
+        </div>
+      </div>
+
+      <div id="alert" class="alert"></div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Events</div>
+          <div class="stat-value" id="statTotal">-</div>
+          <div class="stat-sub">all time</div>
+        </div>
+        <div class="stat-card blue">
+          <div class="stat-label">Pending Review</div>
+          <div class="stat-value" id="statPending">-</div>
+          <div class="stat-sub">awaiting approval</div>
+        </div>
+        <div class="stat-card green">
+          <div class="stat-label">Approved</div>
+          <div class="stat-value" id="statApproved">-</div>
+          <div class="stat-sub">confirmed events</div>
+        </div>
+        <div class="stat-card orange">
+          <div class="stat-label">Needs Action</div>
+          <div class="stat-value" id="statAction">-</div>
+          <div class="stat-sub">changes requested</div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:20px">
+        <div class="card">
+          <div class="card-title">Recent Events</div>
+          <div id="recentEvents"><div class="loading"></div></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Recent Feedback</div>
+          <div id="recentFeedback"><div class="loading"></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Quick Actions</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:6px">
+          <a href="/pages/new-event.html" class="event-card" style="display:flex;gap:12px;align-items:center;padding:14px;text-decoration:none">
+            <div style="font-size:22px;line-height:1;font-weight:700;color:var(--accent)">+</div>
+            <div><div class="fw-700 fs-12">New Event Request</div><div class="fs-11 text-muted">Start a guided request</div></div>
+          </a>
+          <a href="/pages/events.html" class="event-card" style="display:flex;gap:12px;align-items:center;padding:14px;text-decoration:none">
+            <div style="font-size:18px;line-height:1;color:var(--accent)">&#9776;</div>
+            <div><div class="fw-700 fs-12">My Events</div><div class="fs-11 text-muted">Track every request</div></div>
+          </a>
+          <a href="/pages/calendar.html" class="event-card" style="display:flex;gap:12px;align-items:center;padding:14px;text-decoration:none">
+            <div style="font-size:18px;line-height:1;color:var(--accent)">&#128197;</div>
+            <div><div class="fw-700 fs-12">My Calendar</div><div class="fs-11 text-muted">Your events highlighted</div></div>
+          </a>
+          <a href="/pages/public.html" class="event-card" style="display:flex;gap:12px;align-items:center;padding:14px;text-decoration:none">
+            <div style="font-size:18px;line-height:1;color:var(--accent)">&#127760;</div>
+            <div><div class="fw-700 fs-12">Public Events</div><div class="fs-11 text-muted">See what is published</div></div>
+          </a>
+        </div>
+      </div>
+
+      <!-- Spaces available to book -->
+      <div class="card" style="margin-top:20px">
+        <div class="card-title">Available Spaces</div>
+        <div id="orgSpacesGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin-top:4px"></div>
+      </div>
+
+      <!-- Resources overview -->
+      <div class="card" style="margin-top:20px">
+        <div class="card-title">Available Resources</div>
+        <div id="orgResourcesGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:4px"></div>
+      </div>
+
+    </div>
+  </main>
+</div>
+<script src="../js/app.js?v=18"></script>
+<script>
+'use strict';
+window.addEventListener('error', function(e) { showAlert('alert', 'Page error: ' + e.message); });
+
+if (!Auth.requireAuth()) throw new Error('redirecting');
+if (!Auth.hasRole('organiser')) {
+  window.location.href = '/pages/dashboard.html';
+  throw new Error('redirecting');
+}
+
+renderSidebar();
+renderTopbar('My Events', 'Your requests, status and reviewer feedback',
+  '<a href="/pages/new-event.html" class="btn btn-primary btn-sm">+ New Request</a>');
+
+async function load() {
+  try {
+    var d = await apiFetch('/dashboard/organiser');
+    var s = d.by_status || {};
+    var total    = Object.values(s).reduce(function(a,b){return a+b;}, 0);
+    var pending  = s.submitted || 0;
+    var approved = (s.approved || 0) + (s.completed || 0);
+    var action   = (s.changes_requested || 0) + (s.rejected || 0);
+
+    document.getElementById('statTotal').textContent    = total;
+    document.getElementById('statPending').textContent  = pending;
+    document.getElementById('statApproved').textContent = approved;
+    document.getElementById('statAction').textContent   = action;
+
+    document.getElementById('recentEvents').innerHTML = d.recent_events.length
+      ? d.recent_events.map(function(e) {
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)">' +
+            '<div style="min-width:0">' +
+              '<div class="fw-600 fs-12">' + escHtml(e.title) + '</div>' +
+              '<div class="fs-11 text-muted" style="margin-top:2px">' + escHtml(e.space) + ' - ' + fmtDate(e.starts_at) + '</div>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0">' +
+              badgeHtml(e.status) +
+              '<a href="/pages/event-detail.html?id=' + encodeURIComponent(e.id) + '" class="btn btn-ghost btn-xs">View</a>' +
+            '</div>' +
+          '</div>';
+        }).join('')
+      : '<div class="empty-state"><p>No events yet</p><p class="empty-sub">Create your first event request</p></div>';
+
+    document.getElementById('recentFeedback').innerHTML = d.recent_feedback.length
+      ? d.recent_feedback.map(function(f) {
+          return '<div style="padding:10px 0;border-bottom:1px solid var(--border)">' +
+            '<div class="fs-11 text-muted" style="margin-bottom:4px">' + escHtml(f.title) + ' - ' + escHtml(f.action) + '</div>' +
+            '<div class="fs-12" style="color:var(--text2)">' + escHtml(f.notes) + '</div>' +
+            '<div class="fs-11 text-muted" style="margin-top:4px">' + fmtDate(f.created_at) + '</div>' +
+          '</div>';
+        }).join('')
+      : '<div class="empty-state"><p>No feedback yet</p><p class="empty-sub">Reviewer feedback appears here</p></div>';
+
+  } catch(err) {
+    showAlert('alert', 'Dashboard failed: ' + err.message);
+  }
+}
+
+load();
+
+async function loadSpacesAndResources() {
+  try {
+    var spaces = await apiFetch('/spaces');
+    document.getElementById('orgSpacesGrid').innerHTML = spaces.map(function(s) {
+      var imgHtml = s.image_url
+        ? '<img src="' + s.image_url + '" alt="' + escHtml(s.name) + '" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px 8px 0 0;display:block" loading="lazy" onerror="this.style.display=\'none\'">'
+        : '<div style="width:100%;aspect-ratio:16/9;background:var(--surface3);border-radius:8px 8px 0 0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px">' + escHtml(s.name) + '</div>';
+      var layouts = (s.layouts||[]).filter(function(l){ return l && l.id; });
+      return '<div style="border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--surface)">' +
+        imgHtml +
+        '<div style="padding:12px 14px">' +
+          '<div style="font-weight:700;font-size:13px;color:var(--text2)">' + escHtml(s.name) + '</div>' +
+          '<div style="font-size:11px;color:var(--muted);margin-top:3px">Open ' + String(s.opens_at||'').slice(0,5) + ' - ' + String(s.closes_at||'').slice(0,5) + '</div>' +
+          '<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px">' +
+            layouts.slice(0,3).map(function(l) {
+              return '<span style="font-size:10px;font-weight:600;background:var(--accent2-dim);color:var(--text2);padding:2px 8px;border-radius:8px">' + escHtml(l.name) + ' ' + Number(l.capacity||0).toLocaleString() + '</span>';
+            }).join('') +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  } catch(e) {
+    document.getElementById('orgSpacesGrid').innerHTML = '<p style="color:var(--muted);font-size:12px">Could not load spaces.</p>';
+  }
+  try {
+    var resources = await apiFetch('/resources');
+    document.getElementById('orgResourcesGrid').innerHTML = resources.map(function(r) {
+      return '<div style="border:1px solid var(--border);border-radius:9px;padding:14px 16px;background:var(--surface)">' +
+        '<div style="font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted)">' + escHtml(r.type) + '</div>' +
+        '<div style="font-weight:600;font-size:13px;color:var(--text2);margin-top:4px">' + escHtml(r.name) + '</div>' +
+        '<div style="font-size:12px;color:var(--muted);margin-top:3px"><span style="font-weight:700;color:var(--accent2);font-size:18px">' + r.total_quantity + '</span> available</div>' +
+      '</div>';
+    }).join('');
+  } catch(e) {
+    document.getElementById('orgResourcesGrid').innerHTML = '<p style="color:var(--muted);font-size:12px">Could not load resources.</p>';
+  }
+}
+
+loadSpacesAndResources();
+</script>
+</body>
+</html>

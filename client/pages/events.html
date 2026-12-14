@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Events - VenueSync</title>
+  <link rel="stylesheet" href="../css/style.css?v=18">
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main-content">
+    <div class="topbar" id="topbar"></div>
+    <div class="page-header">
+      <div>
+        <h1 id="pageHeading">Events</h1>
+        <p id="pageDesc" style="color:var(--muted)">Event requests and status</p>
+      </div>
+      <a href="/pages/new-event.html" class="btn btn-primary" id="newRequestBtn">+ New Request</a>
+    </div>
+
+    <div id="alert" class="alert"></div>
+    <div id="noAreas" style="display:none"></div>
+
+    <div class="card" style="margin-bottom:20px;padding:16px 20px">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+        <div class="form-group" style="margin:0;flex:1;min-width:140px">
+          <label>Status</label>
+          <select id="filterStatus">
+            <option value="">All Statuses</option>
+            <option value="submitted">Submitted</option>
+            <option value="approved">Approved</option>
+            <option value="draft">Draft</option>
+            <option value="rejected">Rejected</option>
+            <option value="changes_requested">Changes Requested</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin:0;flex:1;min-width:130px"><label>From</label><input type="date" id="filterFrom"></div>
+        <div class="form-group" style="margin:0;flex:1;min-width:130px"><label>To</label><input type="date" id="filterTo"></div>
+        <div class="form-group" style="margin:0;flex:2;min-width:160px"><label>Search</label><input type="text" id="filterSearch" placeholder="Title, space or organiser "></div>
+        <button class="btn btn-ghost" id="refreshBtn" type="button">Refresh</button>
+      </div>
+    </div>
+
+    <div class="card"><div id="eventsTable"><div class="loading"></div></div></div>
+  </main>
+</div>
+
+<script src="../js/app.js?v=18"></script>
+<script>
+'use strict';
+window.addEventListener('error',        e => showAlert('alert', 'Page error: ' + (e.message || 'unknown'), 'error'));
+window.addEventListener('unhandledrejection', e => showAlert('alert', 'Request error: ' + ((e.reason && e.reason.message) || e.reason || 'unknown'), 'error'));
+
+if (!Auth.requireAuth()) { throw new Error('redirecting'); }
+renderSidebar();
+ document.body.classList.add(Auth.hasRole('organiser') ? 'elegant' : 'command');
+
+const isOps = Auth.hasRole('operations_manager');
+const isAdmin = Auth.hasRole('admin');
+const isOrg = Auth.hasRole('organiser');
+
+document.getElementById('pageHeading').textContent = isOrg ? 'My Events' : (isOps ? 'Area Events' : 'All Events');
+document.getElementById('pageDesc').textContent = isOrg
+  ? 'Your event requests and their status'
+  : isOps ? 'Events in your assigned areas only' : 'All event requests across the venue';
+
+renderTopbar(document.getElementById('pageHeading').textContent,
+             document.getElementById('pageDesc').textContent,
+             '<a href="/pages/new-event.html" class="btn btn-primary btn-sm">+ New Request</a>');
+
+let allEvents = [];
+
+async function load() {
+  document.getElementById('eventsTable').innerHTML = '<div class="loading"></div>';
+  hideAlert('alert');
+  document.getElementById('noAreas').style.display = 'none';
+
+  if (isOps) {
+    try {
+      const areas = await apiFetch('/allocations/my-areas');
+      if (!areas.length) {
+        document.getElementById('noAreas').innerHTML =
+          '<div class="alert alert-warning show">No areas assigned yet - an admin must assign arena areas before events become visible.</div>';
+        document.getElementById('noAreas').style.display = 'block';
+        document.getElementById('eventsTable').innerHTML =
+          emptyState('spaces', 'No areas assigned', 'Ask an admin to assign you via Area Allocations.');
+        return;
+      }
+    } catch (e) { showAlert('alert', 'Could not verify area assignments: ' + e.message); }
+  }
+
+  const params = new URLSearchParams();
+  const status = document.getElementById('filterStatus').value;
+  const from = document.getElementById('filterFrom').value;
+  const to = document.getElementById('filterTo').value;
+  if (status) params.set('status', status);
+  if (from) params.set('from', new Date(from).toISOString());
+  if (to) params.set('to', new Date(to + 'T23:59:59').toISOString());
+
+  try {
+    allEvents = await apiFetch('/events?' + params.toString());
+    renderFiltered();
+  } catch (e) {
+    document.getElementById('eventsTable').innerHTML =
+      '<div class="alert alert-error show">Could not load events: ' + escHtml(e.message) + '</div>';
+  }
+}
+
+function renderFiltered() {
+  const q = document.getElementById('filterSearch').value.trim().toLowerCase();
+  const list = q ? allEvents.filter(e =>
+      (e.title || '').toLowerCase().includes(q) ||
+      ((e.space && e.space.name) || '').toLowerCase().includes(q) ||
+      ((e.organiser && e.organiser.name) || '').toLowerCase().includes(q)
+    ) : allEvents;
+
+  const table = document.getElementById('eventsTable');
+  if (!list.length) { table.innerHTML = emptyState('events', 'No events found', 'Try changing the filters above'); return; }
+
+  table.innerHTML =
+    '<div class="table-wrap"><table><thead><tr>' +
+    '<th>Event</th><th>Space / Layout</th><th>Date &amp; Time</th><th>Attendance</th><th>Status</th><th></th></tr></thead><tbody>' +
+    list.map(e => {
+      const reviewable = (isOps || isAdmin) && e.status === 'submitted';
+      const url = '/pages/event-detail.html?id=' + encodeURIComponent(e.id);
+      return '<tr>' +
+        '<td><div style="font-weight:600">' + escHtml(e.title) + '</div>' +
+        '<div style="font-size:11px;color:var(--muted)">' + escHtml((e.organiser && e.organiser.name) || '') + '</div></td>' +
+        '<td><div>' + escHtml((e.space && e.space.name) || '') + '</div>' +
+        '<div style="font-size:11px;color:var(--muted)">' + escHtml((e.layout && e.layout.name) || '') + '</div></td>' +
+        '<td><div>' + fmtDate(e.starts_at) + '</div>' +
+        '<div style="font-size:11px;color:var(--muted)">    ' + fmtDate(e.ends_at) + '</div></td>' +
+        '<td style="font-weight:600">' + Number(e.expected_attendance || 0).toLocaleString() + '</td>' +
+        '<td>' + badgeHtml(e.status) + '</td>' +
+        '<td style="white-space:nowrap">' +
+        (reviewable
+          ? '<a class="btn btn-primary btn-xs" style="font-weight:700" href="' + url + '">Review</a>'
+          : '<a class="btn btn-ghost btn-xs" href="' + url + '">View</a>') +
+        '</td></tr>';
+    }).join('') +
+    '</tbody></table></div>';
+}
+
+document.getElementById('refreshBtn').addEventListener('click', load);
+document.getElementById('filterStatus').addEventListener('change', load);
+document.getElementById('filterFrom').addEventListener('change', load);
+document.getElementById('filterTo').addEventListener('change', load);
+document.getElementById('filterSearch').addEventListener('input', renderFiltered);
+
+// New Request is an organiser-only action.
+if (!isOrg) document.getElementById('newRequestBtn').style.display = 'none';
+// Ops managers also shouldn't see the topbar shortcut.
+renderTopbarActionsForRole();
+
+function renderTopbarActionsForRole() {
+  // topbar actions were rendered with a New Request shortcut   remove it for non-organisers
+  const tb = document.getElementById('topbar');
+  if (tb && !isOrg) {
+    tb.querySelectorAll('a[href*="new-event.html"]').forEach(a => a.remove());
+  }
+}
+
+load();
+</script>
+</body>
+</html>

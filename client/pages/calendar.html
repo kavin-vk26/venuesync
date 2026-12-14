@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calendar - VenueSync</title>
+  <link rel="stylesheet" href="../css/style.css?v=18">
+  <style>
+    .cal-month-heading {
+      font-family: var(--display);
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text2);
+      margin-bottom: 4px;
+    }
+    .cal-month-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main-content">
+    <div class="topbar" id="topbar"></div>
+
+    <div class="page-header">
+      <div>
+        <h1 id="calTitle">Calendar</h1>
+        <p id="calRange" style="color:var(--muted);font-size:13px"></p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn btn-ghost btn-sm" data-nav="-1" type="button">&#8249; Prev</button>
+        <button class="btn btn-ghost btn-sm" data-nav="today" type="button">Today</button>
+        <button class="btn btn-ghost btn-sm" data-nav="1" type="button">Next &#8250;</button>
+      </div>
+    </div>
+
+    <div class="page-body">
+
+      <!-- Month / Year heading (shown in month view) -->
+      <div id="monthHeading" style="margin-bottom:16px;display:none">
+        <div class="cal-month-heading" id="monthHeadingText"></div>
+        <div class="cal-month-sub" id="monthHeadingSub"></div>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
+        <div class="tabs" style="margin-bottom:0" id="viewTabs">
+          <div class="tab active" data-view="month" tabindex="0">Month</div>
+          <div class="tab" data-view="week" tabindex="0">Week</div>
+          <div class="tab" data-view="day" tabindex="0">Day</div>
+        </div>
+        <div class="form-group" style="margin:0;min-width:170px">
+          <select id="filterSpace"><option value="">All Spaces</option></select>
+        </div>
+        <div id="legend" class="cal-legend"></div>
+      </div>
+
+      <div id="alert" class="alert"></div>
+      <div class="card" id="calendarContainer"><div class="loading"></div></div>
+
+    </div>
+  </main>
+</div>
+
+<script src="../js/app.js?v=18"></script>
+<script>
+'use strict';
+
+if (!Auth.requireAuth()) throw new Error('redirecting');
+renderSidebar();
+
+const isOrg = Auth.hasRole('organiser');
+document.body.classList.add(isOrg ? 'elegant' : 'command');
+
+const calTitleText = isOrg ? 'My Event Calendar' : 'Arena Calendar';
+document.getElementById('calTitle').textContent = calTitleText;
+renderTopbar(calTitleText,
+  isOrg ? 'Your requests highlighted - other arena events shown for context'
+        : 'All upcoming and ongoing events across every space', '');
+
+let view = 'month';
+let currentDate = new Date();
+let ownIds = new Set();
+
+const MONTHS = ['January','February','March','April','May','June',
+                'July','August','September','October','November','December'];
+
+function updateMonthHeading() {
+  const h = document.getElementById('monthHeading');
+  const ht = document.getElementById('monthHeadingText');
+  const hs = document.getElementById('monthHeadingSub');
+  if (view === 'month') {
+    h.style.display = 'block';
+    ht.textContent = MONTHS[currentDate.getMonth()] + ' ' + currentDate.getFullYear();
+    hs.textContent = isOrg
+      ? 'Your events are outlined in copper. Other arena events shown for context.'
+      : 'All approved, submitted and pending events for the arena.';
+  } else {
+    h.style.display = 'none';
+  }
+}
+
+function renderLegend() {
+  const keys = [
+    { color: 'var(--success)', label: 'Approved' },
+    { color: 'var(--info)',    label: 'Submitted' },
+    { color: 'var(--warn)',    label: 'Changes requested' },
+    { color: 'var(--muted)',   label: 'Draft' },
+  ];
+  if (isOrg) keys.push({ color: 'var(--accent)', label: 'Your events (outlined)' });
+  document.getElementById('legend').innerHTML =
+    keys.map(k =>
+      '<span class="key"><span class="swatch" style="background:' + k.color + '"></span>' +
+      escHtml(k.label) + '</span>'
+    ).join('');
+}
+
+function tagEvent(e) {
+  const now = Date.now();
+  const s = new Date(e.starts_at).getTime();
+  const en = new Date(e.ends_at).getTime();
+  e._phase = (s <= now && en > now) ? 'ongoing' : (s > now ? 'upcoming' : 'past');
+  e._own = isOrg && ownIds.has(e.id);
+  return e;
+}
+
+async function init() {
+  renderLegend();
+  if (isOrg) {
+    try {
+      const mine = await apiFetch('/events');
+      ownIds = new Set((mine || []).map(e => e.id));
+    } catch {}
+  }
+  try {
+    const spaces = await apiFetch('/spaces');
+    document.getElementById('filterSpace').innerHTML +=
+      (spaces || []).map(s => '<option value="' + s.id + '">' + escHtml(s.name) + '</option>').join('');
+  } catch {}
+  load();
+}
+
+function setView(v) {
+  view = v;
+  document.querySelectorAll('#viewTabs .tab').forEach(t =>
+    t.classList.toggle('active', t.dataset.view === v));
+  load();
+}
+
+function navigate(dir) {
+  if (dir === 'today') { currentDate = new Date(); load(); return; }
+  if (view === 'month')     currentDate.setMonth(currentDate.getMonth() + dir);
+  else if (view === 'week') currentDate.setDate(currentDate.getDate() + dir * 7);
+  else                       currentDate.setDate(currentDate.getDate() + dir);
+  load();
+}
+
+async function load() {
+  document.getElementById('calendarContainer').innerHTML = '<div class="loading"></div>';
+  updateMonthHeading();
+
+  const spaceId = document.getElementById('filterSpace').value;
+  const dateStr = currentDate.toISOString().slice(0, 10);
+  const params  = new URLSearchParams({ view, date: dateStr });
+  if (spaceId) params.set('space_id', spaceId);
+
+  try {
+    const data = await apiFetch('/calendar?' + params.toString());
+    data.events = (data.events || []).map(tagEvent);
+
+    // Update range text
+    document.getElementById('calRange').textContent =
+      fmtDateOnly(data.from) + ' to ' + fmtDateOnly(data.to);
+
+    if (view === 'month') renderMonth(data);
+    else renderTimeline(data);
+  } catch (err) {
+    showAlert('alert', 'Could not load calendar: ' + err.message);
+  }
+}
+
+function renderMonth(data) {
+  const from   = new Date(data.from);
+  const year   = from.getUTCFullYear();
+  const month  = from.getUTCMonth();
+  const lastDay = new Date(Date.UTC(year, month + 1, 0));
+  const startPad = new Date(Date.UTC(year, month, 1)).getUTCDay();
+  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const today = new Date().toISOString().slice(0, 10);
+
+  let html = '<div class="calendar-grid">' +
+    days.map(d => '<div class="cal-header-cell">' + d + '</div>').join('');
+
+  for (let i = 0; i < startPad; i++) html += '<div class="cal-cell other-month"></div>';
+
+  for (let d = 1; d <= lastDay.getUTCDate(); d++) {
+    const ds = year + '-' + String(month + 1).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+    const isToday = ds === today;
+
+    // Show events that START on this day OR span into it (multi-day)
+    const dayEvents = data.events.filter(e => {
+      const eStart = e.starts_at.slice(0,10);
+      const eEnd   = e.ends_at.slice(0,10);
+      return eStart <= ds && eEnd >= ds;
+    });
+
+    html += '<div class="cal-cell' + (isToday ? ' today' : '') + '">' +
+      '<div class="cal-date">' + d + '</div>' +
+      dayEvents.slice(0, 3).map(e => {
+        const isStart = e.starts_at.slice(0,10) === ds;
+        const label = (e._own ? '* ' : '') + escHtml(e.title) + (e._phase === 'ongoing' ? ' (live)' : '');
+        return '<div class="cal-event ' + e.status + (e._own ? ' own' : '') +
+          '" data-evt="' + e.id + '" title="' + escHtml(e.title) + '">' +
+          (isStart ? '' : '&#8594; ') + label + '</div>';
+      }).join('') +
+      (dayEvents.length > 3 ? '<div style="font-size:9px;color:var(--muted)">+' + (dayEvents.length - 3) + ' more</div>' : '') +
+      '</div>';
+  }
+
+  const endPad = 6 - lastDay.getUTCDay();
+  for (let i = 0; i < endPad; i++) html += '<div class="cal-cell other-month"></div>';
+  html += '</div>';
+  document.getElementById('calendarContainer').innerHTML = html;
+}
+
+function renderTimeline(data) {
+  const from = new Date(data.from), to = new Date(data.to);
+  const cols = [];
+  for (let d = new Date(from); d <= to; d.setUTCDate(d.getUTCDate() + 1)) cols.push(new Date(d));
+  const hours = Array.from({length: 24}, (_, i) => i);
+
+  let html = '<div class="timeline-wrap"><div class="timeline-header"><div class="timeline-time-col"></div>' +
+    cols.map(d => '<div class="timeline-day-col">' +
+      d.toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'}) +
+      '</div>').join('') +
+    '</div><div class="timeline-body"><div class="timeline-times">' +
+    hours.map(h => '<div class="timeline-hour">' + String(h).padStart(2,'0') + ':00</div>').join('') +
+    '</div><div class="timeline-days">' +
+    cols.map(col => {
+      const ds = col.toISOString().slice(0,10);
+      const dayEvts = data.events.filter(e => e.starts_at.slice(0,10) === ds);
+      return '<div class="timeline-day">' +
+        hours.map(() => '<div class="timeline-slot"></div>').join('') +
+        dayEvts.map(e => {
+          const s = new Date(e.starts_at), en = new Date(e.ends_at);
+          const top    = (s.getUTCHours() + s.getUTCMinutes() / 60) * 48;
+          const height = Math.max(((en - s) / 3600000) * 48, 20);
+          return '<div class="timeline-event' + (e._own ? ' own' : '') +
+            '" style="top:' + top + 'px;height:' + height + 'px" data-evt="' + e.id + '" title="' +
+            escHtml(e.title) + '">' + (e._own ? '* ' : '') + escHtml(e.title) + '</div>';
+        }).join('') +
+        '</div>';
+    }).join('') +
+    '</div></div></div>';
+  document.getElementById('calendarContainer').innerHTML = html;
+}
+
+// Delegated click handlers
+document.querySelectorAll('[data-nav]').forEach(b =>
+  b.addEventListener('click', () =>
+    navigate(b.dataset.nav === 'today' ? 'today' : parseInt(b.dataset.nav, 10))));
+
+document.querySelectorAll('#viewTabs .tab').forEach(t =>
+  t.addEventListener('click', () => setView(t.dataset.view)));
+
+document.getElementById('filterSpace').addEventListener('change', load);
+
+document.getElementById('calendarContainer').addEventListener('click', function(e) {
+  var el = e.target.closest('[data-evt]');
+  if (!el) return;
+  var evtId = el.dataset.evt;
+  // For organisers, only navigate to their own events
+  if (isOrg && !ownIds.has(evtId)) {
+    // Show a brief tooltip instead of navigating
+    var tip = document.createElement('div');
+    tip.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--surface);border:1px solid var(--border2);border-radius:var(--radius);padding:16px 22px;font-size:13px;color:var(--text2);box-shadow:var(--shadow);z-index:9999;text-align:center;max-width:300px';
+    tip.innerHTML = '<div style="font-weight:600;margin-bottom:4px">Other event</div><div style="font-size:12px;color:var(--muted)">This is another organiser\'s event. You can see it on the calendar for context, but cannot view its details.</div>';
+    document.body.appendChild(tip);
+    setTimeout(function() { tip.remove(); }, 2500);
+    return;
+  }
+  window.location.href = '/pages/event-detail.html?id=' + encodeURIComponent(evtId);
+});
+
+init().catch(err => showAlert('alert', 'Calendar failed to load: ' + err.message));
+</script>
+</body>
+</html>

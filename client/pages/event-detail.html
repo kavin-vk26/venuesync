@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Event Detail - VenueSync</title>
+  <link rel="stylesheet" href="../css/style.css?v=18">
+  <style>
+    .check-row { display:flex; align-items:flex-start; gap:12px; padding:12px 0; border-bottom:1px solid var(--border); }
+    .check-row:last-child { border-bottom:none; }
+    .check-icon { width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:14px; flex-shrink:0; margin-top:2px; }
+    .check-icon.ok      { background:rgba(30,132,73,0.15);  color:var(--success); }
+    .check-icon.warning { background:rgba(183,121,31,0.15); color:var(--warn); }
+    .check-icon.error   { background:rgba(192,57,43,0.15);  color:var(--danger); }
+    .check-label  { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+    .check-msg    { font-size:13px; font-weight:500; margin-top:2px; }
+    .check-detail { font-size:12px; color:var(--muted); margin-top:4px; }
+    .brief-banner { padding:14px 18px; border-radius:var(--radius-sm); display:flex; align-items:center; gap:12px; margin-bottom:20px; font-size:13px; font-weight:600; }
+    .brief-banner.ok      { background:rgba(30,132,73,.1);  border:1px solid rgba(30,132,73,.3);  color:var(--success); }
+    .brief-banner.warning { background:rgba(183,121,31,.1); border:1px solid rgba(183,121,31,.3); color:var(--warn); }
+    .brief-banner.error   { background:rgba(192,57,43,.1);  border:1px solid rgba(192,57,43,.3);  color:var(--danger); }
+    .ai-box { background:var(--surface2); border:1px solid var(--border2); border-left:3px solid var(--accent); border-radius:var(--radius-sm); padding:14px 16px; margin-top:12px; }
+    .ai-box-label { font-size:10px; color:var(--accent); font-weight:700; letter-spacing:1px; text-transform:uppercase; margin-bottom:6px; }
+    .slot-btn { display:block; width:100%; padding:10px 14px; background:var(--surface2); border:1px solid var(--border2); border-radius:var(--radius-sm); font-size:12px; cursor:pointer; text-align:left; color:var(--text); margin-bottom:6px; font-family:inherit; }
+    .slot-btn:hover { border-color:var(--accent); }
+    .resource-row { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); font-size:12px; }
+    .resource-bar { height:6px; border-radius:3px; background:var(--border2); flex:1; }
+    .resource-fill.ok      { background:var(--success); height:100%; border-radius:3px; }
+    .resource-fill.warning { background:var(--warn);    height:100%; border-radius:3px; }
+    .resource-fill.error   { background:var(--danger);  height:100%; border-radius:3px; }
+    .action-gate { padding:12px 14px; background:var(--surface3); border:1px solid var(--border2); border-radius:var(--radius-sm); font-size:12px; color:var(--muted); margin-bottom:10px; display:flex; gap:8px; align-items:flex-start; }
+    .decision-actions { display:flex; flex-direction:column; gap:8px; }
+    .diag { font-size:11px; color:var(--muted); margin-top:16px; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main-content">
+    <div class="topbar" id="topbar"></div>
+    <div class="page-header">
+      <div><h1 id="pageTitle">Event Detail</h1><p id="pageSubtitle" style="color:var(--muted)"></p></div>
+      <a href="/pages/events.html" class="btn btn-ghost">&#8592; Back</a>
+    </div>
+    <div id="alert" class="alert"></div>
+    <div id="content"><div class="loading"></div></div>
+    <div class="diag" id="diag"></div>
+  </main>
+</div>
+
+<!-- Review modal -->
+<div class="modal-overlay" id="reviewModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="reviewModalTitle">Confirm Decision</h2>
+      <button class="modal-close" data-close="reviewModal" type="button">&#10005;</button>
+    </div>
+    <div id="reviewModalAlert" class="alert"></div>
+    <p id="reviewModalDesc" style="font-size:13px;color:var(--muted);margin-bottom:16px;white-space:pre-line"></p>
+    <div class="form-group">
+      <label>Notes / Reason <span id="notesRequired" style="color:var(--danger)"></span></label>
+      <textarea id="reviewNotes" rows="4" placeholder="Add notes for the organiser..."></textarea>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn btn-ghost" data-close="reviewModal" type="button">Cancel</button>
+      <button class="btn btn-primary" id="reviewConfirmBtn" data-act="confirm-review" type="button">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- Publish modal -->
+<div class="modal-overlay" id="publishModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Publish to Public Listing</h2>
+      <button class="modal-close" data-close="publishModal" type="button">&#10005;</button>
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:16px">Review and edit the text before it goes live.</p>
+    <div class="form-group"><label>Public Summary</label><textarea id="pubSummary" rows="3"></textarea></div>
+    <div class="form-group"><label>Public Announcement</label><textarea id="pubAnnouncement" rows="5"></textarea></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn btn-ghost" data-close="publishModal" type="button">Cancel</button>
+      <button class="btn btn-success" data-act="confirm-publish" type="button">Publish</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/app.js?v=18"></script>
+<script>
+'use strict';
+
+function diag(msg) { var d=document.getElementById('diag'); if(d) d.textContent=msg; }
+window.addEventListener('error', function(e){ showAlert('alert','Page error: '+(e.message||'unknown'),'error'); });
+window.addEventListener('unhandledrejection', function(e){ showAlert('alert','Request error: '+((e.reason&&e.reason.message)||e.reason||'unknown'),'error'); });
+
+if (!Auth.requireAuth()) throw new Error('redirecting');
+renderSidebar();
+document.body.classList.add(Auth.hasRole('organiser') ? 'elegant' : 'command');
+diag('initialising...');
+
+const eventId = new URLSearchParams(window.location.search).get('id');
+if (!eventId) {
+  document.getElementById('content').innerHTML =
+    '<div class="alert alert-error show">No event id in the URL.</div>' +
+    '<a class="btn btn-ghost" href="/pages/events.html">&#8592; Back to events</a>';
+  diag('no event id');
+  throw new Error('no event id');
+}
+
+const isAdmin    = Auth.hasRole('admin');
+const isOps      = Auth.hasRole('operations_manager');
+const isOpsOrAdmin = isAdmin || isOps;
+
+var event = null, brief = null, pendingAction = null, pendingOverride = false;
+
+// â”€â”€ Load â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+async function load() {
+  document.getElementById('content').innerHTML = '<div class="loading"></div>';
+  diag('loading...');
+  try { event = await apiFetch('/events/' + eventId); }
+  catch(err) {
+    document.getElementById('content').innerHTML =
+      '<div class="alert alert-error show">Could not load event: '+escHtml(err.message)+'</div>' +
+      '<a class="btn btn-ghost" href="/pages/events.html">&#8592; Back</a>';
+    return;
+  }
+  document.getElementById('pageTitle').textContent = event.title;
+  document.getElementById('pageSubtitle').textContent =
+    (event.space ? event.space.name : '') + ' - ' +
+    (event.layout ? event.layout.name : '') + ' - ' +
+    String(event.status||'').replace(/_/g,' ');
+  renderTopbar(event.title, 'Event detail', '');
+
+  if (isOpsOrAdmin && event.status === 'submitted') { await loadBrief(); }
+  else { brief = null; renderStandardView(); }
+  diag('ready');
+}
+
+async function loadBrief() {
+  document.getElementById('content').innerHTML = '<div class="loading"></div>';
+  try {
+    brief = await apiFetch('/events/' + eventId + '/decision-brief');
+    event = brief.event || event;
+  } catch(err) {
+    brief = null;
+    document.getElementById('content').innerHTML =
+      '<div class="alert alert-warning show">Could not load review brief: '+escHtml(err.message)+'</div>';
+    renderStandardView();
+    return;
+  }
+  if (brief.is_additional_only_manager) renderAdditionalManagerView();
+  else renderBriefView();
+}
+
+// â”€â”€ Card builders â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function kv(label, value) {
+  return '<div><div style="font-size:11px;color:var(--muted)">'+escHtml(label)+'</div><div style="font-weight:600">'+value+'</div></div>';
+}
+
+function eventInfoCardHtml() {
+  return '<div class="card" style="margin-bottom:20px">' +
+    '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px">' +
+      '<div><h2 style="font-size:18px;font-weight:700">'+escHtml(event.title)+'</h2>' +
+      (event.description?'<p style="color:var(--muted);font-size:13px;margin-top:4px">'+escHtml(event.description)+'</p>':'') +
+      '</div>'+badgeHtml(event.status)+'</div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
+      kv('SPACE', escHtml(event.space?event.space.name:'')) +
+      kv('LAYOUT', escHtml(event.layout?event.layout.name:'') + ' <span style="color:var(--muted);font-weight:400">(cap '+Number(event.layout?event.layout.capacity:0).toLocaleString()+')</span>') +
+      kv('STARTS', fmtDate(event.starts_at)) + kv('ENDS', fmtDate(event.ends_at)) +
+      kv('ATTENDANCE', Number(event.expected_attendance||0).toLocaleString()) +
+      kv('SETUP / TEARDOWN', event.setup_minutes+' / '+event.teardown_minutes+' min') +
+    '</div></div>';
+}
+
+function organiserCardHtml() {
+  return '<div class="card" style="margin-bottom:20px"><div class="card-title">Organiser</div>' +
+    '<div style="font-weight:600;font-size:13px">'+escHtml(event.organiser?event.organiser.name:'-')+'</div>' +
+    '<div style="font-size:12px;color:var(--muted)">'+escHtml(event.organiser?event.organiser.email:'')+'</div></div>';
+}
+
+function allSpacesCardHtml() {
+  var reqs = event.space_requests || [];
+  if (!reqs.length) return '';
+  return '<div class="card" style="margin-bottom:20px"><div class="card-title">Space Requests</div>' +
+    '<div style="display:flex;flex-direction:column;gap:8px">' +
+    reqs.map(function(sr) {
+      var isP = sr.space_id === event.space_id;
+      var isParking = sr.space_name && sr.space_name.toLowerCase().includes('parking');
+      return '<div style="padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface2)' +
+             (isP?';border-left:3px solid var(--accent)':'')+'">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center">' +
+          '<div style="font-weight:600;font-size:13px">'+escHtml(sr.space_name||'')+
+            (isP?' <span style="font-size:10px;background:var(--accent-dim);color:var(--accent);padding:1px 6px;border-radius:8px;font-weight:700">PRIMARY</span>':'')+'</div>' +
+          badgeHtml(sr.status||'pending')+'</div>' +
+        '<div style="font-size:11px;color:var(--muted);margin-top:4px">'+escHtml(sr.layout_name||'')+' &middot; cap '+Number(sr.layout_capacity||0).toLocaleString()+'</div>' +
+        (isParking && sr.parking_spaces_requested
+          ? '<div style="font-size:11px;font-weight:600;color:var(--text2);margin-top:3px">Parking spaces: '+sr.parking_spaces_requested+'</div>'
+          : '<div style="font-size:11px;color:var(--muted);margin-top:3px">Attendance: '+Number(sr.expected_attendance||0).toLocaleString()+'</div>') +
+        (sr.review_notes?'<div style="font-size:11px;color:var(--warn);margin-top:4px">"'+escHtml(sr.review_notes)+'"</div>':'') +
+      '</div>';
+    }).join('')+'</div></div>';
+}
+
+function resourcesCardHtml() {
+  if (!event.resources || !event.resources.length) return '';
+  return '<div class="card" style="margin-bottom:20px"><div class="card-title">Requested Resources</div>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px">' +
+    event.resources.map(function(r){
+      return '<div style="padding:8px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px">' +
+        '<div style="font-size:12px;font-weight:600">'+escHtml(r.name)+'</div>' +
+        '<div style="font-size:11px;color:var(--muted)">'+escHtml(r.type)+' &middot; qty '+r.quantity+'</div></div>';
+    }).join('')+'</div></div>';
+}
+
+function reviewNotesHtml() {
+  if (!event.review_notes) return '';
+  return '<div class="card" style="margin-bottom:20px"><div class="card-title">Review Notes</div>' +
+    '<p style="font-size:13px">'+escHtml(event.review_notes)+'</p>' +
+    (event.reviewed_at?'<p style="font-size:11px;color:var(--muted);margin-top:8px">Reviewed '+fmtDate(event.reviewed_at)+'</p>':'')+'</div>';
+}
+
+function publishedTextHtml() {
+  if (!event.ai_summary && !event.published_summary) return '';
+  return '<div class="card" style="margin-bottom:20px"><div class="card-title">Public Listing '+
+    (event.is_public ? badgeHtml('approved') : '<span class="badge badge-draft">DRAFT</span>')+'</div>' +
+    (event.published_summary?'<p style="font-size:13px;font-weight:600;margin-bottom:8px">'+escHtml(event.published_summary)+'</p>':'') +
+    (event.published_announcement?'<p style="font-size:13px;color:var(--muted)">'+escHtml(event.published_announcement)+'</p>':'')+'</div>';
+}
+
+function posterCardHtml() {
+  var user = Auth.user;
+  var canUpload = user && (user.role==='admin'||user.role==='operations_manager'||(user.role==='organiser'&&event.organiser_id===user.id));
+  var src = event.poster_url || null;
+  return '<div class="card" style="margin-bottom:20px"><div class="card-title">Event Poster</div>' +
+    (src?'<img src="'+src+'" alt="poster" style="width:100%;max-height:320px;object-fit:cover;border-radius:8px;display:block;margin-bottom:12px" onerror="this.style.display=\'none\'">'
+       :'<div style="height:120px;background:var(--surface3);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px;margin-bottom:12px">No poster uploaded yet</div>') +
+    (canUpload?'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+      '<input type="file" id="posterFile" accept="image/*" style="font-size:12px;color:var(--text)">' +
+      '<button class="btn btn-ghost btn-sm" data-act="upload-poster" type="button">Upload Poster</button>' +
+      '</div><div id="posterAlert" class="alert" style="margin-top:8px"></div>':'') +
+    '</div>';
+}
+
+function auditCardHtml() { return '<div class="card"><div class="card-title">Audit Log</div><div id="auditLog"><div class="loading"></div></div></div>'; }
+
+// â”€â”€ Standard view (non-submitted or organiser) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function renderStandardView() {
+  var own = event.organiser_id === (Auth.user && Auth.user.id);
+  var editable = event.status==='draft'||event.status==='changes_requested';
+  var canEdit    = editable && (isOpsOrAdmin || own);
+  var canSubmit  = editable && (isOpsOrAdmin || own);
+  var canCancel  = event.status!=='completed' && event.status!=='cancelled' && (isOpsOrAdmin || own);
+  var canPublish = isOpsOrAdmin && event.status==='approved';
+  var canComplete= isOpsOrAdmin && event.status==='approved';
+
+  document.getElementById('content').innerHTML =
+    '<div style="display:grid;grid-template-columns:2fr 1fr;gap:20px">' +
+      '<div>'+eventInfoCardHtml()+allSpacesCardHtml()+resourcesCardHtml()+reviewNotesHtml()+posterCardHtml()+publishedTextHtml()+auditCardHtml()+'</div>' +
+      '<div>'+organiserCardHtml()+
+        '<div class="card"><div class="card-title">Actions</div><div class="decision-actions">' +
+          (canEdit    ? '<a class="btn btn-ghost" href="/pages/edit-event.html?id='+event.id+'">Edit Event</a>' : '') +
+          (canSubmit  ? '<button class="btn btn-primary" data-act="submit" type="button">Submit for Approval</button>' : '') +
+          (canPublish ? '<button class="btn btn-ghost" data-act="gen-ai" type="button">Generate AI Text</button>' +
+                        '<button class="btn btn-success" data-act="open-publish" type="button">&#10003; Publish to Public</button>' : '') +
+          (canComplete? '<button class="btn btn-warn" data-act="complete" type="button">&#10003; Mark Completed</button>' : '') +
+          (canCancel  ? '<button class="btn btn-danger" data-act="cancel" type="button">Cancel Event</button>' : '') +
+        '</div></div></div></div>';
+  loadAudit();
+}
+
+// â”€â”€ Additional-space manager view â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// This manager covers ONLY additional spaces. They approve/reject their spaces.
+// The event stays 'submitted' â€” the primary manager decides what to tell the organiser.
+function renderAdditionalManagerView() {
+  var myReqs  = brief.my_space_requests || [];
+  var checks  = brief.checks || [];
+  var overall = brief.overall_status;
+  var ai      = brief.ai_assessment;
+  var allApproved = myReqs.length > 0 && myReqs.every(function(sr){ return sr.status==='approved'; });
+
+  var spaceCardsHtml = myReqs.map(function(sr){
+    var check = checks.find(function(c){ return c.id==='space_clash_'+sr.space_id; });
+    var isParking = sr.space_name && sr.space_name.toLowerCase().includes('parking');
+    return '<div style="border:1px solid var(--border);border-radius:9px;padding:14px 16px;background:var(--surface2);margin-bottom:10px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center">' +
+        '<div style="font-weight:700;font-size:14px">'+escHtml(sr.space_name||'')+'</div>'+badgeHtml(sr.status||'pending')+'</div>' +
+      '<div style="font-size:11px;color:var(--muted);margin-top:4px">' +
+        (isParking && sr.parking_spaces_requested ? 'Parking spaces: <strong>'+sr.parking_spaces_requested+'</strong>' : 'Attendance: <strong>'+Number(sr.expected_attendance||0).toLocaleString()+'</strong>') +
+      '</div>' +
+      (check ? '<div style="margin-top:8px;font-size:12px;color:'+(check.status==='ok'?'var(--success)':'var(--danger)')+';font-weight:600">' +
+        (check.status==='ok'?'&#10003; ':'&#10005; ')+escHtml(check.message)+'</div>' : '') +
+      (sr.review_notes?'<div style="font-size:11px;color:var(--warn);margin-top:4px">"'+escHtml(sr.review_notes)+'"</div>':'') +
+    '</div>';
+  }).join('');
+
+  var aiBox = ai ? '<div class="ai-box" style="margin-bottom:16px"><div class="ai-box-label">AI Assessment</div>' +
+    '<div style="font-size:13px;line-height:1.6">'+escHtml(ai.summary||'')+'</div></div>' : '';
+
+  var actionHtml = allApproved
+    ? '<div style="padding:12px;background:var(--success-dim);border:1px solid var(--success);border-radius:8px;font-size:13px;color:var(--success);font-weight:600">&#10003; You have approved your space(s). Waiting for the primary space manager to give final approval.</div>'
+    : (overall==='error'
+      ? '<div class="action-gate">&#9888; Your space(s) have conflicts. You can still approve with a justification, or request changes / reject.</div>' +
+        '<div class="decision-actions">' +
+          '<button class="btn btn-success" data-act="review" data-review="approve" type="button">&#9888; Approve My Space(s) (override)</button>' +
+          '<button class="btn btn-warn" data-act="review" data-review="request_changes" type="button">Request Changes</button>' +
+          '<button class="btn btn-danger" data-act="review" data-review="reject" type="button">&#10005; Reject</button></div>'
+      : '<div class="decision-actions">' +
+          '<button class="btn btn-success" data-act="review" data-review="approve" type="button" style="font-size:14px;padding:12px">&#10003; Approve My Space(s)</button>' +
+          '<button class="btn btn-warn" data-act="review" data-review="request_changes" type="button">Request Changes</button>' +
+          '<button class="btn btn-danger" data-act="review" data-review="reject" type="button">&#10005; Reject</button></div>'
+      );
+
+  // Other pending spaces for context
+  var allReqs = event.space_requests || [];
+  var otherPending = allReqs.filter(function(sr){
+    return !myReqs.some(function(m){ return m.space_id===sr.space_id; }) && sr.status!=='approved';
+  });
+  var otherHtml = otherPending.length
+    ? '<div class="card"><div class="card-title">Other Spaces Pending</div>' +
+      '<p style="font-size:12px;color:var(--muted);margin-bottom:8px">These spaces are pending approval from their ops managers:</p>' +
+      otherPending.map(function(sr){ return '<div style="padding:7px;border:1px solid var(--border);border-radius:7px;margin-bottom:5px;font-size:12px">'+escHtml(sr.space_name||'')+' â€” '+badgeHtml(sr.status||'pending')+'</div>'; }).join('') +
+      '</div>' : '';
+
+  document.getElementById('content').innerHTML =
+    '<div style="display:grid;grid-template-columns:2fr 1fr;gap:20px">' +
+      '<div>' +
+        '<div class="brief-banner '+overall+'">' +
+          (allApproved ? '&#10003; Approved - waiting for primary manager final approval'
+            : overall==='ok' ? '&#10003; Your space(s) are available. Approve when ready.'
+            : '&#10005; Your space(s) have conflicts.') +
+        '</div>' +
+        eventInfoCardHtml() +
+        '<div class="card" style="margin-bottom:20px"><div class="card-title">Your Space Requests</div>'+spaceCardsHtml+'</div>' +
+        aiBox + allSpacesCardHtml() + auditCardHtml() +
+      '</div>' +
+      '<div>'+organiserCardHtml()+
+        '<div class="card" style="margin-bottom:20px"><div class="card-title">Your Decision</div>' +
+          '<p style="font-size:12px;color:var(--muted);margin-bottom:12px">You manage the space(s) on the left. If you reject, the primary space manager is notified and decides what to tell the organiser â€” the organiser is not contacted directly by your rejection.</p>' +
+          actionHtml +
+        '</div>'+otherHtml+'</div>' +
+    '</div>';
+  renderAudit(brief.audit_log || []);
+}
+
+// â”€â”€ Full brief view (primary manager or admin) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function renderBriefView() {
+  var overall  = brief.overall_status;
+  var spaceReqs = event.space_requests || [];
+  var nonPrimary   = spaceReqs.filter(function(sr){ return sr.space_id !== event.space_id; });
+  var pendingAdditional  = nonPrimary.filter(function(sr){ return sr.status !== 'approved'; });
+  var rejectedAdditional = nonPrimary.filter(function(sr){ return sr.status==='rejected'||sr.status==='changes_requested'; });
+  var blockers = (brief.checks||[]).filter(function(c){ return c.status==='error'; });
+
+  var bannerText = overall==='ok'
+    ? '&#10003; All checks passed - ready for approval'
+    : overall==='warning' ? '&#9888; Some concerns - review carefully'
+    : '&#10005; Blocking issues detected';
+
+  // Build slots html
+  var slotsHtml = '';
+  if (brief.suggested_slots && brief.suggested_slots.length) {
+    slotsHtml = '<div class="card" style="margin-bottom:20px"><div class="card-title">Alternative Slots</div>' +
+      brief.suggested_slots.map(function(s,i){
+        return '<button class="slot-btn" type="button" data-copy="'+escHtml(fmtDate(s.starts_at)+' to '+fmtDate(s.ends_at))+'">'+
+          '<span style="color:var(--accent2);font-weight:600">'+(i+1)+'.</span> '+
+          escHtml(fmtDate(s.starts_at))+' to '+escHtml(fmtDate(s.ends_at))+
+          ' <span style="font-size:11px;color:var(--muted);float:right">copy</span></button>';
+      }).join('')+'</div>';
+  }
+
+  // AI box
+  var aiHtml = '';
+  if (brief.ai_assessment) {
+    var ai = brief.ai_assessment;
+    aiHtml = '<div class="card" style="margin-bottom:20px"><div class="card-title">AI Operational Assessment</div>' +
+      '<span style="font-size:11px;background:var(--surface3);padding:2px 8px;border-radius:10px;color:var(--muted)">'+(ai.ai_available?'AI-generated':'Rule-based')+'</span>' +
+      '<div class="ai-box"><div class="ai-box-label">Recommendation: '+escHtml(String(ai.recommendation||'').replace(/_/g,' ').toUpperCase())+'</div>' +
+      '<div style="font-size:13px;line-height:1.6">'+escHtml(ai.summary||'')+'</div></div>' +
+      (ai.key_points && ai.key_points.length ? '<div style="margin-top:12px">'+ai.key_points.map(function(p){ return '<div style="font-size:12px;display:flex;gap:6px"><span style="color:var(--warn)">&#9654;</span>'+escHtml(p)+'</div>'; }).join('')+'</div>' : '') +
+      '</div>';
+  }
+
+  // Decision panel
+  var blockerNote = '';
+  if (rejectedAdditional.length > 0) {
+    blockerNote += '<div class="action-gate" style="border-left:3px solid var(--danger)">' +
+      '<div><div style="font-weight:600;margin-bottom:4px">&#10005; Additional space(s) rejected by their ops managers:</div>' +
+      rejectedAdditional.map(function(sr){
+        return '<div style="font-size:12px;margin-bottom:3px"><strong>'+escHtml(sr.space_name||'')+'</strong>' +
+          (sr.review_notes ? ': <em>"'+escHtml(sr.review_notes)+'"</em>' : '') + '</div>';
+      }).join('') +
+      '<div style="font-size:11px;color:var(--muted);margin-top:5px">Use "Send Changes Request" below to relay this to the organiser.</div>' +
+      '</div></div>';
+  }
+  if (pendingAdditional.length > 0) {
+    blockerNote += '<div class="action-gate">&#9888; '+pendingAdditional.length+' additional space(s) still awaiting their ops manager: '+
+      pendingAdditional.map(function(sr){ return '<strong>'+escHtml(sr.space_name||'')+'</strong> ('+escHtml(sr.status||'pending')+')'; }).join(', ')+
+      '. You can override to approve anyway.</div>';
+  }
+  if (blockers.length > 0) {
+    blockerNote += '<div class="action-gate">&#9888; Approval blocked by '+blockers.length+' conflict(s). Override with justification.</div>';
+  }
+
+  var hasIssues = blockers.length > 0 || pendingAdditional.length > 0 || rejectedAdditional.length > 0;
+  var approveLabel   = hasIssues ? '&#9888; Approve (override required)' : '&#10003; Approve Event';
+  var requestLabel   = rejectedAdditional.length > 0 ? 'Send Changes Request to Organiser' : 'Request Changes';
+
+  var decisionHtml = blockerNote +
+    '<div class="decision-actions">' +
+      '<button class="btn btn-success" data-act="review" data-review="approve" type="button" style="font-size:14px;padding:12px">'+approveLabel+'</button>' +
+      '<button class="btn btn-warn" data-act="review" data-review="request_changes" type="button">'+requestLabel+'</button>' +
+      '<button class="btn btn-danger" data-act="review" data-review="reject" type="button">&#10005; Reject Event</button>' +
+    '</div>' +
+    '<div style="margin-top:12px;font-size:11px;color:var(--muted)">&#10003; clear &middot; &#9888; warning &middot; &#10005; blocking</div>';
+
+  document.getElementById('content').innerHTML =
+    '<div style="display:grid;grid-template-columns:2fr 1fr;gap:20px">' +
+      '<div>' +
+        '<div class="brief-banner '+overall+'">'+bannerText+'</div>' +
+        eventInfoCardHtml() + allSpacesCardHtml() +
+        '<div class="card" style="margin-bottom:20px"><div class="card-title">Live Conflict Analysis</div>' +
+          (brief.checks||[]).map(checkRowHtml).join('') +
+        '</div>' +
+        resourceBriefHtml() + slotsHtml + aiHtml + posterCardHtml() + resourcesCardHtml() + auditCardHtml() +
+      '</div>' +
+      '<div>'+organiserCardHtml()+
+        '<div class="card" style="margin-bottom:20px"><div class="card-title">Decision</div>'+decisionHtml+'</div>' +
+        '<div class="card"><div class="card-title">Quick Facts</div>'+quickFactsHtml()+'</div>' +
+      '</div>' +
+    '</div>';
+  renderAudit(brief.audit_log || []);
+}
+
+function checkRowHtml(c) {
+  var icon  = c.status==='ok'?'&#10003;':(c.status==='warning'?'&#9888;':'&#10005;');
+  var color = c.status==='ok'?'var(--text)':(c.status==='warning'?'var(--warn)':'var(--danger)');
+  var extra = '';
+  if (c.detail) extra += '<div class="check-detail">'+escHtml(c.detail)+'</div>';
+  if (c.clashing_event) extra += '<div class="check-detail" style="color:var(--danger)">Clashing event: <strong>'+escHtml(c.clashing_event.title)+'</strong> &middot; '+fmtDate(c.clashing_event.starts_at)+' to '+fmtDate(c.clashing_event.ends_at)+'</div>';
+  if (c.clashing_dates && c.clashing_dates.length) extra += '<div class="check-detail" style="color:var(--danger)">'+c.clashing_dates.map(function(d){ return fmtDateOnly(d.date)+': "'+escHtml(d.clashing_event?d.clashing_event.title:'?')+'"'; }).join(', ')+'</div>';
+  if (c.additional_space_checks && c.additional_space_checks.length) {
+    extra += '<div style="margin-top:8px;display:flex;flex-direction:column;gap:4px">'+
+      c.additional_space_checks.map(function(a){
+        var ac = a.status==='ok'?'var(--success)':'var(--danger)';
+        var ai = a.status==='ok'?'&#10003;':'&#10005;';
+        return '<div style="display:flex;gap:8px;font-size:12px;padding:4px 8px;background:var(--surface3);border-radius:6px">' +
+          '<span style="color:'+ac+';font-weight:700">'+ai+'</span>' +
+          '<span>'+escHtml(a.space_name||'')+': '+escHtml(a.message||'')+(a.parking_spaces_requested?' &middot; Parking: '+a.parking_spaces_requested:'')+' </span></div>';
+      }).join('')+'</div>';
+  }
+  return '<div class="check-row"><div class="check-icon '+c.status+'">'+icon+'</div><div style="flex:1">' +
+    '<div class="check-label">'+escHtml(c.label)+'</div>' +
+    '<div class="check-msg" style="color:'+color+'">'+escHtml(c.message)+'</div>'+extra+'</div></div>';
+}
+
+function resourceBriefHtml() {
+  var rc = (brief.checks||[]).find(function(c){ return c.id==='resources'; });
+  if (!rc || !rc.resource_checks || !rc.resource_checks.length) return '';
+  return '<div class="card" style="margin-bottom:20px"><div class="card-title">Resource Availability</div>' +
+    '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="border-bottom:2px solid var(--border2)">' +
+    '<th style="padding:6px 8px;text-align:left;color:var(--muted);font-size:10px;text-transform:uppercase">Resource</th>' +
+    '<th style="padding:6px 8px;text-align:right;color:var(--muted);font-size:10px;text-transform:uppercase">Need</th>' +
+    '<th style="padding:6px 8px;text-align:right;color:var(--muted);font-size:10px;text-transform:uppercase">Booked</th>' +
+    '<th style="padding:6px 8px;text-align:right;color:var(--muted);font-size:10px;text-transform:uppercase">Total</th>' +
+    '<th style="padding:6px 8px;text-align:right;color:var(--muted);font-size:10px;text-transform:uppercase">Free</th>' +
+    '<th style="padding:6px 8px;color:var(--muted);font-size:10px;text-transform:uppercase">Status</th>' +
+    '</tr></thead><tbody>' +
+    rc.resource_checks.map(function(r){
+      var sc = r.status==='ok'?'var(--success)':(r.status==='warning'?'var(--warn)':'var(--danger)');
+      var si = r.status==='ok'?'&#10003; OK':(r.status==='warning'?'&#9888; Low':'&#10005; Conflict');
+      return '<tr style="border-bottom:1px solid var(--border)">' +
+        '<td style="padding:8px;font-weight:600">'+escHtml(r.name)+' <span class="chip" style="font-size:9px">'+escHtml(r.type||'')+'</span></td>' +
+        '<td style="padding:8px;text-align:right;font-weight:700;color:var(--text2)">'+r.requested+'</td>' +
+        '<td style="padding:8px;text-align:right;color:var(--muted)">'+r.booked+'</td>' +
+        '<td style="padding:8px;text-align:right">'+r.total+'</td>' +
+        '<td style="padding:8px;text-align:right;font-weight:700;color:'+(r.available===0?'var(--danger)':'var(--text)')+'">'+r.available+'</td>' +
+        '<td style="padding:8px;color:'+sc+';font-weight:700">'+si+'</td></tr>';
+    }).join('')+'</tbody></table></div>';
+}
+
+function quickFactsHtml() {
+  var dur = Math.round((new Date(event.ends_at)-new Date(event.starts_at))/60000);
+  return '<div style="display:flex;flex-direction:column;gap:8px;font-size:12px">' +
+    [['Date',fmtDateOnly(event.starts_at)],['Time',fmtTime(event.starts_at)+' to '+fmtTime(event.ends_at)],
+     ['Duration',dur+' min'],['Setup',event.setup_minutes+' min'],['Teardown',event.teardown_minutes+' min'],
+     ['Attendance',Number(event.expected_attendance||0).toLocaleString()],
+     ['Recurrence',event.recurrence!=='none'?event.recurrence+' until '+fmtDateOnly(event.recurrence_end_date):'None'],
+     ['Submitted',fmtDateOnly(event.created_at)]
+    ].map(function(r){ return '<div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">'+r[0]+'</span><span style="font-weight:600">'+escHtml(String(r[1]))+'</span></div>'; }).join('')+'</div>';
+}
+
+// â”€â”€ Audit â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+async function loadAudit() {
+  try { renderAudit(await apiFetch('/events/'+eventId+'/audit')); } catch { document.getElementById('auditLog').innerHTML='<p style="font-size:12px;color:var(--muted)">Audit unavailable.</p>'; }
+}
+function renderAudit(log) {
+  var el=document.getElementById('auditLog'); if(!el) return;
+  if (!Array.isArray(log)||!log.length){el.innerHTML='<p style="font-size:12px;color:var(--muted)">No audit entries.</p>';return;}
+  el.innerHTML=log.map(function(l){
+    return '<div style="display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">' +
+      '<div style="font-size:10px;color:var(--muted);min-width:110px;padding-top:3px">'+fmtDate(l.created_at)+'</div>' +
+      '<div><span style="font-size:12px;font-weight:600">'+escHtml(l.actor_name||'System')+'</span>' +
+      '<span style="font-size:12px;color:var(--muted)"> '+escHtml(l.action)+'</span>' +
+      (l.old_status?'<span style="font-size:11px;color:var(--muted)"> '+badgeHtml(l.old_status)+' to '+badgeHtml(l.new_status)+'</span>':'') +
+      (l.notes?'<div style="font-size:11px;color:var(--warn);margin-top:3px">"'+escHtml(l.notes)+'"</div>':'')+
+      '</div></div>';
+  }).join('');
+}
+
+// â”€â”€ openReview â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function openReview(action) {
+  pendingAction = action;
+  var spaceReqs = event.space_requests || [];
+  var pendingAdditional  = spaceReqs.filter(function(sr){ return sr.space_id!==event.space_id && sr.status!=='approved'; });
+  var rejectedAdditional = spaceReqs.filter(function(sr){ return sr.space_id!==event.space_id && (sr.status==='rejected'||sr.status==='changes_requested'); });
+  var blocked = action==='approve' && brief && brief.can_approve===false;
+  var needsOverride = blocked || (action==='approve' && pendingAdditional.length>0);
+
+  // Pre-fill notes with rejection reasons when requesting changes
+  var preFill = '';
+  if (action==='request_changes' && rejectedAdditional.length>0) {
+    preFill = 'The following additional spaces were rejected:\n' +
+      rejectedAdditional.map(function(sr){ return '- '+(sr.space_name||sr.space_id)+': '+(sr.review_notes||sr.status); }).join('\n') +
+      '\n\nPlease update your request and resubmit.';
+  }
+
+  var cfgMap = {
+    approve:         { t:'Approve Event',   d:'Approve and confirm all space + resource reservations.',              btn:'btn-success', label:'&#10003; Approve',       req:false },
+    request_changes: { t:'Request Changes', d:'Send feedback to the organiser explaining what must change.',         btn:'btn-warn',    label:'Send Back',              req:true  },
+    reject:          { t:'Reject Event',    d:'Permanently reject this request. Provide a clear reason.',            btn:'btn-danger',  label:'&#10005; Reject',        req:true  },
+  };
+  var cfg = needsOverride
+    ? { t:'Approve with Override', d:'Some spaces are pending or have issues. Provide a justification to override.', btn:'btn-success', label:'&#9888; Override Approve', req:true }
+    : cfgMap[action];
+
+  document.getElementById('reviewModalTitle').textContent = cfg.t;
+  document.getElementById('reviewModalDesc').textContent  = cfg.d;
+  document.getElementById('notesRequired').textContent    = cfg.req ? '(required, min 10 chars)' : '(optional)';
+  document.getElementById('reviewNotes').value = preFill;
+  var btn = document.getElementById('reviewConfirmBtn');
+  btn.className   = 'btn '+cfg.btn;
+  btn.innerHTML   = cfg.label;
+  btn.disabled    = false;
+  pendingOverride = needsOverride;
+  hideAlert('reviewModalAlert');
+  document.getElementById('reviewModal').classList.add('open');
+}
+
+// â”€â”€ confirmReview â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+async function confirmReview() {
+  var notes = document.getElementById('reviewNotes').value.trim();
+  var needsNotes = pendingAction==='reject'||pendingAction==='request_changes'||pendingOverride;
+  if (needsNotes && notes.length<10) { showAlert('reviewModalAlert','A justification of at least 10 characters is required.'); return; }
+  var btn = document.getElementById('reviewConfirmBtn');
+  btn.disabled=true; btn.textContent='Processing...';
+  try {
+    var result = await apiFetch('/events/'+eventId+'/review', {method:'POST', body:JSON.stringify({action:pendingAction, notes:notes, override:pendingOverride===true})});
+    document.getElementById('reviewModal').classList.remove('open');
+    var msg = result.spaces_still_pending>0
+      ? 'Your space(s) approved. '+result.spaces_still_pending+' space(s) still need approval from other managers.'
+      : pendingAction==='approve' ? (pendingOverride?'Event approved with override.':'Event fully approved!')
+      : pendingAction==='reject'  ? 'Event rejected.'
+      : 'Changes requested â€” organiser notified.';
+    showAlert('alert', msg, 'success');
+    load();
+  } catch(e) {
+    var details = e.details;
+    if (details && details.blocked_spaces) {
+      showAlert('reviewModalAlert','Blocked: '+details.blocked_spaces.map(function(s){ return s.space_name+' ('+s.status+(s.review_notes?': '+s.review_notes:'')+')'; }).join('; '));
+    } else { showAlert('reviewModalAlert', e.message); }
+    btn.disabled=false; btn.textContent='Confirm';
+  }
+}
+
+// â”€â”€ Other actions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+async function actSubmit() {
+  try { await apiFetch('/events/'+eventId+'/submit',{method:'POST',body:'{}'}); showAlert('alert','Event submitted for approval','success'); load(); }
+  catch(e){ showAlert('alert',e.message); }
+}
+async function actGenerateAI() {
+  try { var r=await apiFetch('/ai/generate-announcement/'+eventId,{method:'POST',body:'{}'}); document.getElementById('pubSummary').value=r.summary||''; document.getElementById('pubAnnouncement').value=r.announcement||''; document.getElementById('publishModal').classList.add('open'); }
+  catch(e){ showAlert('alert',e.message); }
+}
+function openPublish() { document.getElementById('pubSummary').value=event.published_summary||event.ai_summary||''; document.getElementById('pubAnnouncement').value=event.published_announcement||event.ai_announcement||''; document.getElementById('publishModal').classList.add('open'); }
+async function confirmPublish() {
+  try { await apiFetch('/events/'+eventId+'/publish',{method:'POST',body:JSON.stringify({published_summary:document.getElementById('pubSummary').value,published_announcement:document.getElementById('pubAnnouncement').value})}); document.getElementById('publishModal').classList.remove('open'); showAlert('alert','Published!','success'); load(); }
+  catch(e){ showAlert('alert',e.message); }
+}
+async function actComplete() { if(!confirm('Mark as completed?')) return; try{await apiFetch('/events/'+eventId+'/complete',{method:'POST',body:'{}'}); showAlert('alert','Event completed','success'); load();}catch(e){showAlert('alert',e.message);} }
+async function actCancel()   { if(!confirm('Cancel this event?')) return; try{await apiFetch('/events/'+eventId+'/cancel',{method:'POST',body:'{}'}); showAlert('alert','Event cancelled','success'); load();}catch(e){showAlert('alert',e.message);} }
+async function actUploadPoster() {
+  var fi=document.getElementById('posterFile'); var al=document.getElementById('posterAlert');
+  if(!fi||!fi.files||!fi.files[0]){if(al){al.className='alert alert-error show';al.textContent='Choose an image file first.';}return;}
+  var fd=new FormData(); fd.append('poster',fi.files[0]);
+  if(al){al.className='alert alert-info show';al.textContent='Uploading...';}
+  try{var res=await fetch(API+'/events/'+eventId+'/poster',{method:'POST',headers:{'Authorization':'Bearer '+Auth.token},body:fd}); var j=await res.json(); if(!j.success) throw new Error(j.message); if(al){al.className='alert alert-success show';al.textContent='Uploaded!';} load();}
+  catch(e){if(al){al.className='alert alert-error show';al.textContent=e.message;}}
+}
+
+// â”€â”€ Delegated click handler â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+document.addEventListener('click', function(e) {
+  var close = e.target.closest('[data-close]');
+  if (close) { document.getElementById(close.dataset.close).classList.remove('open'); return; }
+  var copy = e.target.closest('[data-copy]');
+  if (copy) { if(navigator.clipboard) navigator.clipboard.writeText(copy.dataset.copy).catch(function(){}); showAlert('alert','Copied: '+copy.dataset.copy,'info'); return; }
+  var el = e.target.closest('[data-act]');
+  if (!el) return;
+  var act = el.dataset.act;
+  if (act==='submit')          actSubmit();
+  else if (act==='review')     openReview(el.dataset.review);
+  else if (act==='confirm-review') confirmReview();
+  else if (act==='gen-ai')     actGenerateAI();
+  else if (act==='open-publish') openPublish();
+  else if (act==='confirm-publish') confirmPublish();
+  else if (act==='complete')   actComplete();
+  else if (act==='cancel')     actCancel();
+  else if (act==='upload-poster') actUploadPoster();
+});
+document.querySelectorAll('.modal-overlay').forEach(function(ov){ ov.addEventListener('click',function(e){if(e.target===ov) ov.classList.remove('open');}); });
+document.addEventListener('keydown',function(e){ if(e.key==='Escape') document.querySelectorAll('.modal-overlay.open').forEach(function(m){m.classList.remove('open');}); });
+
+// â”€â”€ Boot â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+load().catch(function(err){ showAlert('alert','Load failed: '+(err&&err.message)); });
+</script>
+</body>
+</html>

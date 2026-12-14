@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Public Events - VenueSync</title>
+  <link rel="stylesheet" href="../css/style.css?v=18">
+</head>
+<body class="elegant">
+
+<header class="site-header">
+  <div class="site-header-inner">
+    <a class="site-brand" href="/pages/home.html" style="text-decoration:none">
+      <div class="logo-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></div>
+      <div>
+        <div class="logo-text">Venue<span>Sync</span></div>
+        <div class="site-tagline">Every Space. Every Resource. In Sync.</div>
+      </div>
+    </a>
+    <nav class="site-nav">
+      <a href="/pages/home.html#events">Home</a>
+      <a href="/pages/home.html#venue">The Venue</a>
+      <a href="/pages/login.html" class="btn btn-ghost btn-sm">Sign In</a>
+      <a href="/pages/register.html" class="btn btn-primary btn-sm">Become an Organiser</a>
+      <a href="/pages/dashboard.html" class="btn btn-ghost btn-sm" id="appLink" style="display:none">My VenueSync</a>
+    </nav>
+  </div>
+</header>
+
+<main class="site-main">
+  <section class="site-section" style="margin-top:32px">
+    <div class="site-section-title">Upcoming Public Events</div>
+    <div class="site-section-sub">Approved and published events from the arena schedule.</div>
+    <div id="alert" class="alert"></div>
+    <div id="eventsList"><div class="loading"></div></div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="links">
+    <a href="/pages/home.html">Home</a>
+    <a href="/pages/public.html">Events</a>
+    <a href="/pages/login.html">Team Sign-In</a>
+  </div>
+  <div>VenueSync &middot; Nectar Arena &middot; Every Space. Every Resource. In Sync.</div>
+</footer>
+
+<script src="../js/app.js?v=18"></script>
+<script>
+'use strict';
+if (Auth.isLoggedIn() && Auth.user) {
+  const app = document.getElementById('appLink');
+  app.style.display = 'inline-flex';
+  app.href = Auth.hasRole('organiser') ? '/pages/organiser-dashboard.html' : '/pages/dashboard.html';
+}
+
+async function load() {
+  try {
+    const events = await apiFetch('/public/events');
+    const list = document.getElementById('eventsList');
+
+    if (!events.length) {
+      list.innerHTML = '<div class="empty-state"><div class="icon">  </div><p>No upcoming public events</p><p class="empty-sub">Approved events appear here automatically.</p></div>';
+      return;
+    }
+
+    list.innerHTML = `<div class="event-grid">${events.map(e => {
+      const d = new Date(e.starts_at);
+      const day = d.toLocaleDateString('en-GB', { day: '2-digit' });
+      const mon = d.toLocaleDateString('en-GB', { month: 'short' });
+      return `
+        <div class="event-card">
+          <div class="media media-poster" style="margin-bottom:14px" title="Event poster placeholder">
+            <div class="media-label" style="font-size:15px">${escHtml(e.title)}</div>
+            <div class="media-sub">${escHtml(e.space || '')} &middot; poster slot</div>
+          </div>
+          <div style="display:flex;gap:12px;align-items:flex-start">
+            <div class="event-date-badge"><div class="day">${day}</div><div class="mon">${mon}</div></div>
+            <div style="flex:1;min-width:0">
+              <h3>${escHtml(e.title)}</h3>
+              ${e.published_summary ? `<p style="font-size:12px;color:var(--muted);margin:6px 0">${escHtml(e.published_summary)}</p>` : ''}
+              ${e.published_announcement ? `<p style="font-size:11px;color:var(--muted)">${escHtml(e.published_announcement)}</p>` : ''}
+              <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:8px">
+                <span>  ${escHtml(e.space || '')}</span>
+                <span>  ${fmtDate(e.starts_at)}   ${fmtTime(e.ends_at)}</span>
+                <span>  ${escHtml(e.layout || '')} &middot; capacity ${(e.capacity || 0).toLocaleString()}</span>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }).join('')}</div>`;
+  } catch (err) {
+    showAlert('alert', 'Failed to load events: ' + err.message);
+  }
+}
+
+load();
+</script>
+</body>
+</html>

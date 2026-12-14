@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - VenueSync</title>
+  <link rel="stylesheet" href="../css/style.css?v=18">
+</head>
+<body class="command">
+<div class="app-layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main-content">
+    <div class="topbar" id="topbar"></div>
+    <div class="page-body">
+
+      <div class="page-header" style="padding:26px 0 16px">
+        <div>
+          <h1 id="dashTitle">Command Centre</h1>
+          <p id="dashSub" style="color:var(--muted)">Operational overview and approvals</p>
+        </div>
+      </div>
+
+      <div id="assignedAreasBanner" class="alert" style="display:none"></div>
+      <div id="alert" class="alert"></div>
+
+      <div class="stats-grid">
+        <div class="stat-card blue">
+          <div class="stat-label">Pending Approvals</div>
+          <div class="stat-value" id="statPending">-</div>
+          <div class="stat-sub">awaiting review</div>
+        </div>
+        <div class="stat-card green">
+          <div class="stat-label">Upcoming (7 days)</div>
+          <div class="stat-value" id="statUpcoming">-</div>
+          <div class="stat-sub">approved events</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Active Spaces</div>
+          <div class="stat-value" id="statSpaces">-</div>
+          <div class="stat-sub">venue spaces</div>
+        </div>
+        <div class="stat-card orange">
+          <div class="stat-label">Resources In Use</div>
+          <div class="stat-value" id="statResources">-</div>
+          <div class="stat-sub">loaded today</div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:20px">
+        <div class="card">
+          <div class="card-title">Pending Approvals</div>
+          <div id="pendingList"><div class="loading"></div></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Upcoming Events</div>
+          <div id="upcomingList"><div class="loading"></div></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:18px">
+        <div class="card-title">Space Utilisation This Week</div>
+        <div id="utilisationList"><div class="loading"></div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Resource Load Today</div>
+        <div id="resourceLoad"><div class="loading"></div></div>
+      </div>
+
+    </div>
+  </main>
+</div>
+<script src="../js/app.js?v=18"></script>
+<script>
+'use strict';
+window.addEventListener('error', function(e) { showAlert('alert', 'Page error: ' + e.message); });
+
+if (!Auth.requireAuth()) throw new Error('redirecting');
+if (!Auth.hasRole('admin', 'operations_manager')) {
+  window.location.href = '/pages/organiser-dashboard.html';
+  throw new Error('redirecting');
+}
+
+const isAdmin = Auth.hasRole('admin');
+renderSidebar();
+renderTopbar(
+  isAdmin ? 'Command Centre' : 'Operations Centre',
+  isAdmin ? 'Full arena overview' : 'Operational overview and approvals',
+  ''
+);
+
+async function load() {
+  try {
+    const d = await apiFetch('/dashboard');
+
+    // No areas assigned for ops manager
+    if (d.no_areas_message) {
+      document.getElementById('assignedAreasBanner').className = 'alert alert-warning show';
+      document.getElementById('assignedAreasBanner').textContent = d.no_areas_message;
+      document.getElementById('assignedAreasBanner').style.display = 'flex';
+      document.getElementById('statPending').textContent  = '0';
+      document.getElementById('statUpcoming').textContent = '0';
+      document.getElementById('statSpaces').textContent   = '0';
+      document.getElementById('statResources').textContent = '0/0';
+      document.getElementById('pendingList').innerHTML = '<div class="empty-state"><p>No areas assigned</p></div>';
+      document.getElementById('upcomingList').innerHTML = '<div class="empty-state"><p>No areas assigned</p></div>';
+      document.getElementById('utilisationList').innerHTML = '<div class="empty-state"><p>Assign areas to view utilisation</p></div>';
+      document.getElementById('resourceLoad').innerHTML = '<div class="empty-state"><p>No data</p></div>';
+      return;
+    }
+
+    // Area banner for ops managers
+    if (!isAdmin) {
+      const banner = document.getElementById('assignedAreasBanner');
+      try {
+        const myAreas = await apiFetch('/allocations/my-areas');
+        if (myAreas.length) {
+          banner.className = 'alert alert-info show';
+          banner.textContent = 'Assigned areas: ' + myAreas.map(function(a) { return a.space_name; }).join(' / ');
+        } else {
+          banner.className = 'alert alert-warning show';
+          banner.textContent = 'No areas assigned yet - ask an administrator to allocate arena areas.';
+        }
+        banner.style.display = 'flex';
+      } catch {}
+    }
+
+    document.getElementById('statPending').textContent  = d.pending_approvals.length;
+    document.getElementById('statUpcoming').textContent = d.upcoming_events.length;
+    document.getElementById('statSpaces').textContent   = d.space_utilisation.length;
+    var loaded = d.resource_load_today.filter(function(r) { return r.booked_today > 0; }).length;
+    document.getElementById('statResources').textContent = loaded + '/' + d.resource_load_today.length;
+
+    document.getElementById('pendingList').innerHTML = d.pending_approvals.length
+      ? d.pending_approvals.map(function(e) {
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)">' +
+            '<div style="min-width:0">' +
+              '<div class="fw-600 fs-12">' + escHtml(e.title) + '</div>' +
+              '<div class="fs-11 text-muted">' + escHtml(e.space) + ' - ' + fmtDate(e.starts_at) + '</div>' +
+              '<div class="fs-11 text-muted">by ' + escHtml(e.organiser) + '</div>' +
+            '</div>' +
+            '<a href="/pages/event-detail.html?id=' + encodeURIComponent(e.id) + '" class="btn btn-primary btn-xs" style="flex-shrink:0">Review</a>' +
+          '</div>';
+        }).join('')
+      : '<div class="empty-state"><p>No pending approvals</p><p class="empty-sub">All caught up!</p></div>';
+
+    document.getElementById('upcomingList').innerHTML = d.upcoming_events.length
+      ? d.upcoming_events.map(function(e) {
+          return '<div style="padding:10px 0;border-bottom:1px solid var(--border)">' +
+            '<div class="fw-600 fs-12">' + escHtml(e.title) + '</div>' +
+            '<div class="fs-11 text-muted">' + escHtml(e.space) + ' - ' + escHtml(e.layout) + '</div>' +
+            '<div class="fs-11 text-muted">' + fmtDate(e.starts_at) + '</div>' +
+          '</div>';
+        }).join('')
+      : '<div class="empty-state"><p>No upcoming events this week</p></div>';
+
+    document.getElementById('utilisationList').innerHTML =
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px">' +
+      d.space_utilisation.map(function(s) {
+        var pct = Math.min(parseFloat(s.utilisation_pct) || 0, 100);
+        var cls = pct > 80 ? 'high' : pct > 50 ? 'med' : 'low';
+        var col = pct > 80 ? 'var(--danger)' : pct > 50 ? 'var(--warn)' : 'var(--success)';
+        return '<div>' +
+          '<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">' +
+            '<span class="fw-600">' + escHtml(s.space) + '</span>' +
+            '<span class="fw-700" style="color:' + col + '">' + pct + '%</span>' +
+          '</div>' +
+          '<div class="progress-bar"><div class="progress-fill ' + cls + '" style="width:' + pct + '%"></div></div>' +
+        '</div>';
+      }).join('') + '</div>';
+
+    document.getElementById('resourceLoad').innerHTML =
+      '<div class="table-wrap"><table>' +
+      '<thead><tr><th>Resource</th><th>Type</th><th>Booked Today</th><th>Available</th><th>Load</th></tr></thead>' +
+      '<tbody>' +
+      d.resource_load_today.map(function(r) {
+        var avail = r.total_quantity - r.booked_today;
+        var pct = Math.round((r.booked_today / r.total_quantity) * 100);
+        var cls = pct > 80 ? 'high' : pct > 50 ? 'med' : 'low';
+        return '<tr>' +
+          '<td class="fw-600">' + escHtml(r.name) + '</td>' +
+          '<td><span class="chip">' + r.type + '</span></td>' +
+          '<td>' + r.booked_today + '</td>' +
+          '<td style="color:' + (avail === 0 ? 'var(--danger)' : 'var(--text)') + '">' + avail + '</td>' +
+          '<td style="width:140px"><div style="display:flex;align-items:center;gap:8px">' +
+            '<div class="progress-bar" style="flex:1"><div class="progress-fill ' + cls + '" style="width:' + pct + '%"></div></div>' +
+            '<span class="fs-11 text-muted">' + pct + '%</span>' +
+          '</div></td>' +
+        '</tr>';
+      }).join('') +
+      '</tbody></table></div>';
+
+  } catch(err) {
+    showAlert('alert', 'Dashboard failed: ' + err.message);
+  }
+}
+
+load();
+</script>
+</body>
+</html>
