@@ -20,3 +20,6 @@ Thumbs.db
 coverage/
 .neon
 .env.local
+
+# Runtime logs
+*.log
