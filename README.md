@@ -9,7 +9,7 @@
 
 ## 🎥 Demo Video
 
-> **[PASTE YOUR VIDEO LINK HERE]** *(unlisted YouTube / Google Drive)*
+> https://drive.google.com/drive/folders/1zHfm-OpwhqzDgE5zL1Cpha96F9K4GkVW?usp=sharing
 
 ---
 
@@ -193,6 +193,4 @@ Render is configured with root directory `server`, build `npm install`, start `n
 
 - Poster uploads are written to the Render filesystem, which is ephemeral — replacing Multer disk storage with S3/Cloudinary would persist them across deploys.
 - Render's free tier sleeps after idle periods, so the first request after a cold start can take ~30 seconds.
-- Approval serialises clash checks in transactions rather than using exclusion constraints (`tstzrange` + `btree_gist`), which was a deliberate simplicity trade-off; the audit trail compensates operationally.
-- Opening-hours checks are informational in the brief rather than hard-blocking.
 - Google sign-in requires credentials configured on both Render and Google Cloud Console; email/password works regardless.
