@@ -27,6 +27,7 @@
 - [Event Approval Workflow](docs/event-workflow.md)
 - [Booking Conflict Detection](docs/booking-engine.md)
 - [AI Design Notes — Prompts, Model Choice and Accuracy](docs/ai-notes.md)
+- [REST API Reference](docs/api.md)
 
 ---
 
@@ -145,21 +146,25 @@ Seeded demo data: five events spanning every status (approved + published, submi
 
 ## 9. API Documentation
 
-All responses share the envelope `{ "success": true, "data": … }` or `{ "success": false, "message": …, "details": … }` with correct status codes (200/201/400/401/403/404/409/500).
+The complete, example-rich reference lives in **[docs/api.md](docs/api.md)** — conventions, per-endpoint request/response bodies, and the decision-brief payload shape.
 
-**Auth** — `POST /api/auth/register` · `POST /api/auth/login` · `POST /api/auth/refresh` · `POST /api/auth/logout` · `GET /api/auth/me` · `GET /api/auth/google` (+ `/callback`)
+At a glance — every response uses the envelope `{ "success": true, "data": … }` or `{ "success": false, "message": …, "details": … }`, and protected routes require `Authorization: Bearer <accessToken>`:
 
-**Events** — `GET /api/events` (role-scoped) · `POST /api/events` (organiser) · `GET/PATCH /api/events/:id` · `POST /api/events/:id/submit` · `POST /api/events/:id/review` (`approve|reject|request_changes`, `override`) · `POST /api/events/:id/cancel` · `POST /api/events/:id/complete` · `POST /api/events/:id/publish` · `POST /api/events/:id/poster` (multipart) · `GET /api/events/:id/audit` · `GET /api/events/:id/decision-brief`
+| Group | Endpoints |
+|---|---|
+| Auth | register · login · refresh · logout · me · google (+callback) |
+| Events | list · create · detail · update · submit · review · cancel · complete · publish · poster · audit · decision-brief |
+| Spaces & layouts | public reads · admin writes incl. nested `/layouts` |
+| Resources | public reads · availability window · admin writes |
+| Allocations | list · workload · my-areas · assign · remove · area overview |
+| Dashboards & calendar | admin/ops dashboard · organiser dashboard · calendar (day/week/month) |
+| Public | approved + published events, no auth |
+| Users (admin) | list · create · update |
+| Notifications | list · mark read · mark all read |
+| AI (fallback-safe) | suggest-slots · estimate-resources · generate-announcement |
+| Health | liveness + database connectivity |
 
-**Spaces** — `GET /api/spaces` (public) · `GET /api/spaces/:id` · admin writes incl. nested `/layouts` routes
-**Resources** — `GET /api/resources` (public) · `GET /api/resources/:id/availability` · admin writes
-**Allocations** — `GET /api/allocations` · `/workload` · `/my-areas` · `POST /api/allocations` · `DELETE /api/allocations/:id` · `GET /api/allocations/area/:spaceId`
-**Dashboards & calendar** — `GET /api/dashboard` · `GET /api/dashboard/organiser` · `GET /api/calendar?view=day|week|month&date=YYYY-MM-DD`
-**Public** — `GET /api/public/events` (no auth; approved + published only)
-**Users (admin)** — `GET/POST /api/users` · `PATCH /api/users/:id`
-**Notifications** — `GET /api/notifications` · `PATCH /api/notifications/:id/read` · `PATCH /api/notifications/read-all`
-**AI** — `POST /api/ai/suggest-slots` · `POST /api/ai/estimate-resources` · `POST /api/ai/generate-announcement/:id`
-**Health** — `GET /api/health`
+Status codes: 200 · 201 · 400 · 401 · 403 · 404 · 409 · 500 — validation and clash payloads arrive as `details`, never as stack traces.
 
 ## 10. Testing
 
