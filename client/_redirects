@@ -1,0 +1,8 @@
+# Redirect root to the public homepage
+/    /pages/home.html    200
+
+# Assets served directly (Netlify serves these without rules, but explicit is cleaner)
+/pages/*    /pages/:splat    200
+/css/*      /css/:splat      200
+/js/*       /js/:splat       200
+/assets/*   /assets/:splat   200
