@@ -9,7 +9,7 @@
 
 ## Demo Video
 
-> **[PASTE YOUR VIDEO LINK HERE]** *(unlisted YouTube / Google Drive)*
+> https://drive.google.com/drive/folders/1zHfm-OpwhqzDgE5zL1Cpha96F9K4GkVW?usp=sharing
 
 ---
 
