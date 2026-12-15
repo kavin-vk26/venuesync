@@ -7,9 +7,9 @@
 
 ---
 
-## 🎥 Demo Video
+## Demo Video
 
-> https://drive.google.com/drive/folders/1zHfm-OpwhqzDgE5zL1Cpha96F9K4GkVW?usp=sharing
+> **[PASTE YOUR VIDEO LINK HERE]** *(unlisted YouTube / Google Drive)*
 
 ---
 
@@ -89,30 +89,115 @@ See [Database ER Diagram](docs/database-erd.md). Thirteen tables (`users`, `refr
 
 ## 6. Setup on a Clean Machine
 
-Prerequisites: Node.js 20+, a PostgreSQL database (Neon free tier works).
+Everything below is copy-pasteable starting from an empty machine with only Git and Node.js installed. Total time on a fresh machine: about 10 minutes.
+
+### 6.0 Prerequisites
+
+| Tool | Version | Check with |
+|---|---|---|
+| Git | any recent | `git --version` |
+| Node.js | 20 or newer | `node --version` |
+| A PostgreSQL database | 14+ | a free Neon project is enough - no local install required |
+
+No build tools, no Docker and no paid services are needed.
+
+### 6.1 Clone the repository
 
 ```bash
-# 1. Configure the server environment
-cd server
-cp .env.example .env        # then fill DATABASE_URL / DATABASE_URL_UNPOOLED / JWT_SECRET
-
-# 2. Install, migrate and seed (idempotent — safe to re-run)
-npm install
-npm run migrate
-npm run seed
-
-# 3. Run tests (single command; no DB needed — pg pool is mocked)
-npm test
-
-# 4. Start the API                                   (terminal 1)
-npm run dev                                            # http://localhost:5000
-
-# 5. Serve the frontend                               (terminal 2)
-cd ..
-node serve-client.js                                   # http://localhost:5500
+git clone https://github.com/kavin-vk26/venuesync.git
+cd venuesync
 ```
 
-Open http://localhost:5500 — `client/index.html` routes to the public homepage, so the same folder deploys as-is to Netlify.
+After cloning you should see these folders at the top level:
+
+```
+client/   server/   docs/   README.md   serve-client.js
+```
+
+### 6.2 Create the database (Neon, free tier)
+
+1. Sign in at https://neon.tech and create a project (any region).
+2. Open the project **Dashboard** and note two connection strings:
+   - **Pooled connection** (host contains `-pooler`) - used by the running app.
+   - **Direct connection** (no `-pooler`) - used by the migration/seed scripts.
+3. Keep the page open; both strings go into `.env` in the next step.
+
+> A local PostgreSQL works too: use `postgresql://postgres:<password>@localhost:5432/venuesync` for both URL variables.
+
+### 6.3 Configure the server environment
+
+```bash
+cd server
+cp .env.example .env        # Windows PowerShell: copy .env.example .env
+```
+
+Open `server/.env` and fill these four values (full variable reference in section 7):
+
+```dotenv
+DATABASE_URL=postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require
+DATABASE_URL_UNPOOLED=postgresql://user:pass@ep-xxx.region.aws.neon.tech/neondb?sslmode=require
+JWT_SECRET=<any long random string, e.g. the output of:  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))">
+NODE_ENV=development
+```
+
+Everything else (`OPENAI_API_KEY`, Google OAuth) may stay empty - the app runs fully on its rule-based fallbacks.
+
+### 6.4 Install, migrate, seed, test
+
+```bash
+# still inside server/
+npm install          # installs dependencies
+
+npm run migrate       # creates all tables, enums, indexes (5 migrations)
+npm run seed          # inserts spaces, layouts, resources, demo users and 5 demo events
+
+npm test              # 22 Jest tests - no database required (pg pool is mocked)
+```
+
+Expected outputs:
+
+- migrate ends with `All migrations completed successfully.`
+- seed ends with `All seeds completed successfully.`
+- test reports `Tests: 22 passed, 22 total`
+
+Both runners are idempotent - re-running them is safe and simply reports `already applied`.
+
+### 6.5 Run the application
+
+Terminal 1 - the API:
+
+```bash
+cd server
+npm run dev           # nodemon; prints: VenueSync server running on port 5000
+                      #            Database connected successfully
+```
+
+Terminal 2 - the frontend (from the repository root, not `server/`):
+
+```bash
+cd ..                 # back to the venuesync/ root
+node serve-client.js  # prints: VenueSync frontend serving ... on http://localhost:5500
+```
+
+The frontend picks the API target automatically: on `localhost` it calls `http://localhost:5000/api`; deployed origins call the Render backend. Nothing to edit either way.
+
+### 6.6 Verify the setup
+
+Open these URLs in a browser:
+
+| Check | URL | Expected |
+|---|---|---|
+| Homepage | http://localhost:5500 | VenueSync landing page with venue cards and events |
+| API health | http://localhost:5000/api/health | `{"success":true,"data":{"status":"ok","database":"connected"}}` |
+| Login | http://localhost:5500/pages/login.html | sign in with any demo account from section 8 |
+
+```bash
+# Command-line equivalents
+curl http://localhost:5000/api/health
+curl http://localhost:5000/api/spaces          # public read, no token needed
+```
+
+If the health JSON says `"database":"connected"` and login works, the clean-machine setup is complete. `client/index.html` routes the Netlify-style root `/` to the homepage, so the same `client/` folder deploys unchanged.
 
 ## 7. Environment Variables
 
@@ -184,7 +269,7 @@ The application is live on free tiers only:
 | API | Render | https://venuesync-api.onrender.com/api |
 | Database | Neon PostgreSQL | serverless free tier |
 
-Render is configured with root directory `server`, build `npm install`, start `npm start`, and the environment variables of §7 (plus `NODE_ENV=production`, `CORS_ORIGIN` and `FRONTEND_URL` pointed at the Netlify origin). Migrations and seeds were applied through the Render shell. Netlify serves `client/` directly; `client/index.html` routes `/` to the homepage and `_redirects` keeps deep links and refreshes working.
+Render is configured with root directory `server`, build `npm install`, start `npm start`, and the environment variables of section 7 (plus `NODE_ENV=production`, `CORS_ORIGIN` and `FRONTEND_URL` pointed at the Netlify origin). Migrations and seeds were applied through the Render shell. Netlify serves `client/` directly; `client/index.html` routes `/` to the homepage and `_redirects` keeps deep links and refreshes working.
 
 ## 12. Assumptions
 
@@ -198,4 +283,6 @@ Render is configured with root directory `server`, build `npm install`, start `n
 
 - Poster uploads are written to the Render filesystem, which is ephemeral — replacing Multer disk storage with S3/Cloudinary would persist them across deploys.
 - Render's free tier sleeps after idle periods, so the first request after a cold start can take ~30 seconds.
+- Approval serialises clash checks in transactions rather than using exclusion constraints (`tstzrange` + `btree_gist`), which was a deliberate simplicity trade-off; the audit trail compensates operationally.
+- Opening-hours checks are informational in the brief rather than hard-blocking.
 - Google sign-in requires credentials configured on both Render and Google Cloud Console; email/password works regardless.
