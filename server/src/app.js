@@ -21,17 +21,29 @@ const app = express();
 
 app.use(helmet());
 
-const allowedOrigins = process.env.CORS_ORIGIN
-  ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim())
-  : ['http://localhost:3000', 'http://127.0.0.1:5500'];
+const allowedOrigins = [
+  // Always allow the production Netlify frontend
+  'https://warm-cendol-362238.netlify.app',
+  // Allow any additional origins from environment variable
+  ...(process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
+    : []),
+  // Local development defaults
+  'http://localhost:3000',
+  'http://localhost:5500',
+  'http://127.0.0.1:5500',
+];
 
 app.use(cors({
   origin: (origin, callback) => {
+    // No origin = same-origin or non-browser request (curl, Render health checks) — allow
     if (!origin) return callback(null, true);
+    // Explicitly allowed origins from env
     if (allowedOrigins.includes(origin)) return callback(null, true);
-    // Development convenience: allow any localhost / 127.0.0.1 origin on any port
+    // Always allow localhost / 127.0.0.1 on any port for development
     if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return callback(null, true);
-    callback(new Error(`CORS: origin ${origin} not allowed`));
+    // Unknown origin — reject cleanly (not with an Error that causes 500)
+    return callback(null, false);
   },
   credentials: true,
 }));
