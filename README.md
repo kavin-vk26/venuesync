@@ -197,10 +197,44 @@ Clash if windows overlap AND space matches AND existing event is 'approved'
 
 ## Deployment
 
-| Component | Target |
-|---|---|
-| Frontend | Cloudflare Pages (serve `client/` directory) |
-| Backend | Render (Node.js web service, `npm start`) |
-| Database | Neon PostgreSQL (free tier) |
+### Backend → Render (free tier)
 
-No Docker required. No paid services required for core functionality.
+1. Push the repo to GitHub
+2. New Web Service on Render → connect repo → **Root Directory:** `server`
+3. **Build Command:** `npm install`
+4. **Start Command:** `npm start`
+5. Add environment variables in Render dashboard (copy from `.env.example`):
+   - `DATABASE_URL` — pooled Neon URL
+   - `DATABASE_URL_UNPOOLED` — direct Neon URL
+   - `JWT_SECRET` — random 32+ char string
+   - `JWT_EXPIRES_IN` — `15m`
+   - `NODE_ENV` — `production`
+   - `CORS_ORIGIN` — your Cloudflare Pages URL (e.g. `https://venuesync.pages.dev`)
+   - `FRONTEND_URL` — same Cloudflare Pages URL
+   - `OPENAI_API_KEY` — optional
+6. After first deploy, run migrations via Render Shell:
+   ```
+   npm run migrate
+   npm run seed
+   ```
+
+### Frontend → Cloudflare Pages (free tier)
+
+1. New Pages project → connect repo → **Root Directory:** `client`
+2. **Build Command:** *(leave blank — static files)*
+3. **Build Output Directory:** `/`
+4. Update `client/js/app.js` line 1: change `const API = 'http://localhost:5000/api'` to your Render URL:
+   ```js
+   const API = 'https://your-app.onrender.com/api';
+   ```
+5. Commit and push — Cloudflare deploys automatically
+
+### Known limitations for deployment
+- **Event poster uploads** are stored on Render's ephemeral filesystem — they will be lost on redeploy. For production, replace Multer disk storage with S3 or Cloudinary.
+- Render free tier spins down after 15 minutes of inactivity — first request after sleep takes ~30 seconds.
+
+| Component | Target | Free tier |
+|---|---|---|
+| Frontend | Cloudflare Pages | ✅ |
+| Backend | Render | ✅ (with cold starts) |
+| Database | Neon PostgreSQL | ✅ |

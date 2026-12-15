@@ -1,5 +1,7 @@
 'use strict';
-const API = 'http://localhost:5000/api';
+// API base URL — set to your Render backend URL for production
+// e.g. const API = 'https://your-venuesync-api.onrender.com/api';
+const API = 'https://venuesync-api.onrender.com/api';
 
 // ── SVG icon library — no emoji, no font dependency ───────────────────────────
 const ICON = {
