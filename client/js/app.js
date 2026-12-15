@@ -1,7 +1,9 @@
 'use strict';
-// API base URL — set to your Render backend URL for production
-// e.g. const API = 'https://your-venuesync-api.onrender.com/api';
-const API = 'https://venuesync-api.onrender.com/api';
+// API base URL - local development talks to the server started by `npm run dev`;
+// any deployed origin uses the Render backend. Netlify and localhost both work from one checkout.
+const API = (/^(localhost|127\.0\.0\.1)$/.test(location.hostname))
+  ? 'http://localhost:5000/api'
+  : 'https://venuesync-api.onrender.com/api';
 
 // ── SVG icon library — no emoji, no font dependency ───────────────────────────
 const ICON = {
